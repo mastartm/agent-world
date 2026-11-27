@@ -1,8 +1,9 @@
 """Görev döngüsü: ilan -> grup kurma -> mağarada toplanma -> savaş -> dönüş.
 
-Altın, paylaşım ve güven K3'ün ikinci parçası; burada yoklar.
+Görev bitince altını lider paylaştırır (koy_ekonomi.py) ve güven değişir.
 """
 
+import koy_ekonomi
 import koy_karar
 import koy_savas
 
@@ -22,6 +23,8 @@ TOPLANMA_SAATI = 14.0
 EN_UZUN_BEKLEME = 2.0  # saat; gelmeyen beklenmez
 SAVAS_HAMLESI = 0.15  # saat; 1x hızda yaklaşık 1,2 saniye
 ARA_GUN = 2  # bir görevden sonra yeni ilan kaç gün sonra
+DALGA_ARTISI, EN_COK_ARTIS = 0.18, 0.8  # liste başa döndükçe canavarlar güçlenir
+DALGA_ODUL_ARTISI = 0.25
 
 
 class GorevYoneticisi:
@@ -40,6 +43,19 @@ class GorevYoneticisi:
         self.son_savas, self.son_savas_bitis = None, -99.0
         self._savas_birikimi = 0.0
         self.gecmis = []  # (görev adı, sonuç, katılan sayısı)
+        self.dalga = 0  # asılı görevin dalgası (0 = ilk tur)
+        self.ek_ganimet = 0  # tanrı modu: sıradaki zaferin ödülüne eklenir
+
+    def ganimet_ekle(self):
+        self.ek_ganimet += koy_ekonomi.EK_GANIMET
+        self.koy.olay(f"TANRI MODU: sıradaki zaferin ödülüne {koy_ekonomi.EK_GANIMET} altın eklendi.")
+
+    def odul(self):
+        temel = koy_ekonomi.ODULLER[self.gorev[0]] * (1 + DALGA_ODUL_ARTISI * self.dalga)
+        return int(temel) + self.ek_ganimet
+
+    def baslik(self):
+        return self.gorev[0] + (f" ({self.dalga + 1}. dalga)" if self.dalga else "")
 
     # --- dışarıdan ---
 
@@ -50,7 +66,7 @@ class GorevYoneticisi:
         grup = ", ".join(k.ad + ("*" if k is self.lider else "") for k in self.grup)
         asama = {"ilan": f"{int(self.toplanma_zamani % 24):02d}:00'te toplanılacak",
                  "toplanma": "mağara önünde toplanılıyor", "savas": "SAVAŞ sürüyor"}[self.durum]
-        return f"{self.gorev[0]}: {asama}", f"Grup: {grup}"
+        return f"{self.baslik()}: {asama}", f"Ödül {self.odul()} · {grup}"
 
     def hemen_ilan(self):
         """Tanrı modu: ilanı öne çeker."""
@@ -93,12 +109,13 @@ class GorevYoneticisi:
 
     def _ilan_et(self, toplanma_zamani):
         if self.guclu_bekliyor:
-            self.gorev, self.guclu_bekliyor = GUCLU_GOREV, False
+            self.gorev, self.guclu_bekliyor, self.dalga = GUCLU_GOREV, False, 0
         else:
             self.gorev = GOREVLER[self.siradaki % len(GOREVLER)]
+            self.dalga = self.siradaki // len(GOREVLER)
             self.siradaki += 1
         self.toplanma_zamani = toplanma_zamani
-        self.koy.olay(f"PANO: {self.gorev[0]}. {self.gorev[1]}")
+        self.koy.olay(f"PANO: {self.baslik()}. {self.gorev[1]} Ödül: {self.odul()} altın.")
 
         istekliler, self.katilmayanlar = [], {}
         for k in self.koy.koyluler:
@@ -121,11 +138,21 @@ class GorevYoneticisi:
         self.lider = min(istekliler, key=lambda k: (k.sira - self.lider_sirasi) % adet)
         self.lider_sirasi = (self.lider.sira + 1) % adet
         istekliler.remove(self.lider)
+        for k in list(istekliler):
+            if koy_karar.gruptan_cekilir_mi(k, self.lider):
+                istekliler.remove(k)
+                self.katilmayanlar[k.ad] = ("güvenmiyor", False)
+                self.koy.olay(f"{k.ad}, {self.lider.ad} liderken gitmiyor (güvenmiyor).")
+        if len(istekliler) + 1 < EN_AZ_GRUP:
+            self.lider.dusun("gorev", "Peşimden kimse gelmedi", -8, self.koy.zaman, 30)
+            self._iptal("lidere yeterince kişi katılmadı")
+            return
         self.grup = koy_karar.grubu_sec([self.lider] + istekliler, GRUP_SINIRI)
         for k in istekliler:
             if k not in self.grup:
                 etki = -8 if k.ozellik[0] == "Gözü kara" else -3
                 k.dusun("gorev", f"{self.lider.ad} beni gruba almadı", etki, self.koy.zaman, 30)
+                k.guven_degistir(self.lider.ad, -2 if k.ozellik[0] == "Gözü kara" else -1)
         self.durum = "ilan"
         self.koy.olay(f"Grup: {', '.join(k.ad for k in self.grup)} (lider {self.lider.ad}).")
 
@@ -146,10 +173,12 @@ class GorevYoneticisi:
             return
         if self.lider not in hazirlar:
             self.lider = hazirlar[0]
-        savascilar = [koy_savas.Savasci(k.ad, k.sinif, k.karo, k.can) for k in hazirlar]
-        self.savas = koy_savas.Savas(savascilar, koy_savas.canavarlari_olustur(self.gorev[2]),
+        savascilar = [koy_savas.Savasci(k.ad, k.sinif, k.karo, k.can, k.silah, k.zirh, k.iksir, k.guven)
+                      for k in hazirlar]
+        kat = 1 + min(EN_COK_ARTIS, DALGA_ARTISI * self.dalga)
+        self.savas = koy_savas.Savas(savascilar, koy_savas.canavarlari_olustur(self.gorev[2], kat),
                                      self.koy.rasgele)
-        self.savas.baslik = self.gorev[0]
+        self.savas.baslik = self.baslik()
         for k in hazirlar:
             k.savasta, k.durum = True, "mağarada savaşıyor"
         self.durum, self._savas_birikimi = "savas", 0.0
@@ -179,6 +208,7 @@ class GorevYoneticisi:
             k.enerji = max(5.0, k.enerji - 15)
             kayip = k.can - s.can
             k.can = float(max(8, s.can))  # ölüm yok: düşen ağır yaralı döner
+            k.iksir = s.iksir
             if s.can == 0:
                 self.koy.olay(f"{k.ad} ağır yaralı; köye taşındı.")
                 k.dusun("yara", "Savaşta yere serildim", -10, simdi, 36)
@@ -195,9 +225,20 @@ class GorevYoneticisi:
             iyilestirenler = savas.iyilestirdi.get(k.ad)
             if iyilestirenler:
                 k.dusun("sifa", f"{', '.join(sorted(iyilestirenler))} beni iyileştirdi", 8, simdi, 48)
+                for ad in iyilestirenler:
+                    k.guven_degistir(ad, 2)
             kacanlar = [ad for ad in savas.kacanlar if ad != k.ad]
             if kacanlar and not s.kacti:
                 k.dusun("kacan", f"{', '.join(kacanlar)} savaşta bizi bırakıp kaçtı", -10, simdi, 48)
+            for diger in self.grup:
+                if diger is k:
+                    continue
+                if diger.ad in kacanlar:
+                    k.guven_degistir(diger.ad, -4)
+                elif zafer:
+                    k.guven_degistir(diger.ad, 1)
+            if not zafer and k is not self.lider:
+                k.guven_degistir(self.lider.ad, -1)
 
         digerleri = [k for k in self.koy.koyluler if k not in self.grup]
         for k in digerleri:
@@ -212,6 +253,12 @@ class GorevYoneticisi:
             for k in self.grup:
                 if "yara" in k.dusunceler or not zafer:
                     k.dusun("yalniz", f"{', '.join(gelmeyen)} bizi yalnız bıraktı", -6, simdi, 48)
+                    for ad in gelmeyen:
+                        k.guven_degistir(ad, -2)
+
+        if zafer:  # altın yalnızca zaferde gelir
+            toplam, self.ek_ganimet = self.odul(), 0
+            koy_ekonomi.paylastir(self.koy, self.grup, self.lider, savas, toplam)
 
         self.gecmis.append((self.gorev[0], savas.sonuc, len(self.grup)))
         self.son_savas, self.son_savas_bitis = savas, simdi

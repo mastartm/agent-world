@@ -38,13 +38,68 @@ def katil_mi(koylu, rasgele):
     return False, "keyfi yok" if koylu.ruh_hali() < 45 else "istemiyor"
 
 
+GUVENSIZLIK = -4  # güven bu ya da altıysa: onun grubuna girmez, ona az pay verir
+# özellik -> demircide alışveriş öncelik sırası
+ALISVERIS_SIRASI = {
+    "Gözü kara": ("silah", "zirh", "silah", "iksir"),
+    "Yalnız kurt": ("zirh", "silah", "zirh", "iksir"),
+    "Temkinli bilgin": ("iksir", "zirh", "silah", "iksir"),
+    "Sıcakkanlı": ("iksir", "zirh", "iksir", "silah"),
+    "Gece kuşu": ("silah", "silah", "iksir", "zirh"),
+    "Erkenci": ("iksir", "zirh", "silah", "iksir"),
+}
+
+
+def gruptan_cekilir_mi(koylu, lider):
+    return koylu.guven.get(lider.ad, 0) <= GUVENSIZLIK
+
+
+def paylasim(lider, grup, savas, toplam):
+    """Lider altını bölüştürür: ad -> miktar. Toplam tam dağıtılır. Tarzı özelliğinden gelir."""
+    savascilar = {s.ad: s for s in savas.kahramanlar}
+    tarz = lider.ozellik[0]
+    agirlik = {k.ad: 1.0 for k in grup}
+    ortalama_vurus = sum(s.verilen for s in savascilar.values()) / len(savascilar) or 1
+    for k in grup:
+        s = savascilar[k.ad]
+        if tarz == "Gözü kara":  # emeğe göre
+            agirlik[k.ad] = 0.4 + 0.6 * s.verilen / ortalama_vurus
+        elif tarz == "Erkenci" and s.alinan >= 0.35 * s.azami:  # yaralıya fazla
+            agirlik[k.ad] = 1.35
+        if s.kacti and tarz != "Sıcakkanlı":
+            agirlik[k.ad] *= {"Gözü kara": 0.25, "Yalnız kurt": 0.4}.get(tarz, 0.7)
+        if tarz != "Sıcakkanlı" and lider.guven.get(k.ad, 0) <= GUVENSIZLIK:
+            agirlik[k.ad] *= 0.6  # kin tutar
+    agirlik[lider.ad] *= {"Temkinli bilgin": 1.6, "Gece kuşu": 1.35}.get(tarz, 1.0)
+
+    butun = sum(agirlik.values())
+    paylar = {ad: int(toplam * a / butun) for ad, a in agirlik.items()}
+    if tarz == "Sıcakkanlı":  # artanı en çok hırpalanana verir
+        kalan_kime = max(grup, key=lambda k: savascilar[k.ad].alinan / savascilar[k.ad].azami).ad
+    else:
+        kalan_kime = lider.ad
+    paylar[kalan_kime] += toplam - sum(paylar.values())
+    return paylar
+
+
+def ne_almak_ister(koylu, en_fazla):
+    """Sıradaki istediği eşya; her şeyi tamamsa None. en_fazla: eşya -> en yüksek adet."""
+    sayac = {}
+    for esya in ALISVERIS_SIRASI[koylu.ozellik[0]]:
+        sayac[esya] = sayac.get(esya, 0) + 1
+        if getattr(koylu, esya) < sayac[esya]:
+            return esya
+    return next((e for e in ("silah", "zirh", "iksir") if getattr(koylu, e) < en_fazla[e]), None)
+
+
 def grubu_sec(istekliler, boyut):
     """İstekli çoksa liderin seçimi. Lider listenin başındadır.
 
     Önce bir iyileştirici ve bir önde duran, sonra canı en sağlam olanlar.
     """
     lider, *digerleri = istekliler
-    digerleri.sort(key=lambda k: -k.can / k.azami_can)
+    # sağlam olan ve liderin güvendiği öne geçer
+    digerleri.sort(key=lambda k: -(k.can / k.azami_can + 0.04 * lider.guven.get(k.ad, 0)))
     secilen = [lider]
     for siniflar in (("Şifacı", "Otacı"), ("Savaşçı", "Baltacı")):
         if len(secilen) < boyut and not any(k.sinif in siniflar for k in secilen):
@@ -63,6 +118,8 @@ def kacar_mi(savasci, rasgele):
 
 
 def kimi_iyilestirir(iyilestiren, ayaktakiler):
-    """Canı en düşük orandaki kişi; kimse eşiğin altında değilse None."""
+    """Eşiğin altındakilerden canı en düşük olan; güvendiği öne geçer. Yoksa None."""
     hastalar = [s for s in ayaktakiler if s.can < IYILESTIRME_ESIGI * s.azami]
-    return min(hastalar, key=lambda s: s.can / s.azami) if hastalar else None
+    if not hastalar:
+        return None
+    return min(hastalar, key=lambda s: s.can / s.azami - 0.025 * iyilestiren.guven.get(s.ad, 0))

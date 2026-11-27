@@ -7,8 +7,10 @@ Zaman birimi oyun saatidir. Sayılar ilk seçimdir; oynayıp değiştirilebilir.
 import random
 from dataclasses import dataclass
 
+import koy_ekonomi
 import koy_gorev
 import koy_harita as harita
+import koy_karar
 import koy_savas
 
 YURUME_HIZI = 24.0  # kare / oyun saati
@@ -38,6 +40,7 @@ URUN_ARALIGI = 2.4  # bu kadar saat çalışan üretici kilere yemek getirir
 AGIR_YARA, HAFIF_YARA = 0.4, 0.75
 CAN_YENILEME = {"uyku": 1.5, "yatak": 1.2, "ayakta": 0.5}  # saatlik
 SOHBET_YERLERI = ("Han", "Kuyu")
+SOFRADAN_EN_COK_GUVEN = 3  # birlikte yemekle bir kişiye en fazla bu kadar güven kazanılır
 
 
 @dataclass
@@ -60,6 +63,12 @@ class Koylu:
         self.can = float(self.azami_can)
         self.savasta = False
 
+        self.altin = 0
+        self.silah = self.zirh = self.iksir = 0
+        self.guven = {}  # ad -> -10..+10
+        self.sofra_guveni = {}  # ad -> sofradan kazanılan güven
+        self.sofra_gunu = {}  # ad -> en son hangi gün sayıldı
+
         self.aclik = 20.0
         self.enerji = 90.0
         self.dusunceler = {}  # anahtar -> Dusunce
@@ -79,6 +88,18 @@ class Koylu:
         self.calisma = 0.0  # son üründen beri
         self.bugun_calisti = 0.0
         self.keyifsiz = False
+
+    def guven_degistir(self, kim, miktar):
+        self.guven[kim] = max(-10, min(10, self.guven.get(kim, 0) + miktar))
+
+    def sofrada_tani(self, kim, gun):
+        """Birlikte yemek güveni yavaşça artırır: iki günde bir, toplamda sınırlı."""
+        if gun % 2 or self.sofra_gunu.get(kim) == gun \
+                or self.sofra_guveni.get(kim, 0) >= SOFRADAN_EN_COK_GUVEN:
+            return
+        self.sofra_gunu[kim] = gun
+        self.sofra_guveni[kim] = self.sofra_guveni.get(kim, 0) + 1
+        self.guven_degistir(kim, 1)
 
     def dusun(self, anahtar, metin, etki, simdi, sure):
         """Aynı anahtar yenilenir; aynı düşünce üst üste birikmez."""
@@ -235,6 +256,8 @@ class Koy:
         if k.can < AGIR_YARA * k.azami_can:
             return k.ev, "iyilesme"
         if IS_SAATLERI[0] <= self.saat < IS_SAATLERI[1]:
+            if koy_ekonomi.alabilir_mi(k):
+                return "Demirci", "alisveris"
             if k.keyifsiz:
                 return "Kuyu", "somurtma"
             return k.is_yeri, "is"
@@ -272,6 +295,9 @@ class Koy:
             self.olay(f"{k.ad} yattı.")
         elif niyet == "yemek" or niyet in OGUNLER:
             self._sofraya_otur(k, niyet)
+        elif niyet == "alisveris":
+            k.durum = "alışveriş yapıyor"
+            koy_ekonomi.satin_al(self, k)
         elif niyet == "gorev":
             k.durum = "mağara önünde bekliyor"
         elif niyet == "iyilesme":
@@ -335,6 +361,12 @@ class Koy:
         k.dusunceler.pop("kiler", None)
         k.dusun("yemek", "Sıcak bir yemek yedim", 6, self.zaman, 6)
         k.dusunceler.pop("sofra", None)
+        k.dusunceler.pop("kuskulu", None)
+        for ad in k.sofradakiler:
+            k.sofrada_tani(ad, self.gun)
+        kuskulular = sorted(ad for ad in k.sofradakiler if k.guven.get(ad, 0) <= koy_karar.GUVENSIZLIK)
+        if kuskulular:
+            k.dusun("kuskulu", f"{', '.join(kuskulular)} ile sofra içime sinmedi", -5, self.zaman, 9)
         kimle = ", ".join(sorted(k.sofradakiler))
         ozellik = k.ozellik[0]
         if kimle:

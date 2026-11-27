@@ -23,6 +23,9 @@ ALEV = (6, 10)  # büyücü, bütün düşmanlara
 SIS_ETKISI = 0.7  # otacının sisinden sonra düşman hasarı çarpanı
 BALTA_SAVURMA = 0.3  # baltacının ikinci düşmana da vurma olasılığı
 EN_FAZLA_TUR = 25
+SILAH_ETKISI = 2  # her silah seviyesi: +hasar
+ZIRH_ETKISI = 2  # her zırh seviyesi: alınan hasardan düşer
+IKSIR_ESIGI, IKSIR_MIKTARI = 0.3, 20
 
 # ad -> (can, en az hasar, en çok hasar, karo no)
 CANAVARLAR = {
@@ -35,8 +38,11 @@ CANAVARLAR = {
 
 
 class Savasci:
-    def __init__(self, ad, sinif, karo, can=None):
+    def __init__(self, ad, sinif, karo, can=None, silah=0, zirh=0, iksir=0, guven=None):
         self.ad, self.sinif, self.karo = ad, sinif, karo
+        self.silah, self.zirh, self.iksir = silah, zirh, iksir
+        self.guven = dict(guven or {})  # ad -> güven; şifacının seçimini etkiler
+        self.verilen = self.alinan = 0  # savaşta vurduğu ve yediği hasar
         self.azami, self.en_az, self.en_cok, self.agirlik = SINIFLAR[sinif]
         self.can = self.azami if can is None else max(1, min(self.azami, int(can)))
         self.hak = OZEL_HAK.get(sinif, 0)
@@ -48,10 +54,11 @@ class Savasci:
 
 
 class Canavar:
-    def __init__(self, ad, sira=None):
+    def __init__(self, ad, sira=None, kat=1.0):
         self.tur_adi = ad
         self.ad = ad if sira is None else f"{ad} {sira}"
-        self.azami, self.en_az, self.en_cok, self.karo = CANAVARLAR[ad]
+        can, en_az, en_cok, self.karo = CANAVARLAR[ad]
+        self.azami, self.en_az, self.en_cok = (round(v * kat) for v in (can, en_az, en_cok))
         self.can = self.azami
 
     @property
@@ -59,11 +66,12 @@ class Canavar:
         return self.can > 0
 
 
-def canavarlari_olustur(adlar):
+def canavarlari_olustur(adlar, kat=1.0):
+    """kat: sonraki dalgalarda canavarları güçlendirir."""
     sayac, sonuc = {}, []
     for ad in adlar:
         sayac[ad] = sayac.get(ad, 0) + 1
-        sonuc.append(Canavar(ad, sayac[ad] if adlar.count(ad) > 1 else None))
+        sonuc.append(Canavar(ad, sayac[ad] if adlar.count(ad) > 1 else None, kat))
     return sonuc
 
 
@@ -116,6 +124,12 @@ class Savas:
         return metin
 
     def _vur(self, saldiran, hedef, hasar):
+        if isinstance(saldiran, Savasci):
+            hasar += saldiran.silah * SILAH_ETKISI
+            saldiran.verilen += min(hasar, hedef.can)
+        else:
+            hasar = max(1, hasar - hedef.zirh * ZIRH_ETKISI)
+            hedef.alinan += min(hasar, hedef.can)
         hedef.can = max(0, hedef.can - hasar)
         son = f" {hedef.ad} düştü!" if hedef.can == 0 else ""
         return f"{saldiran.ad} → {hedef.ad}: {hasar} hasar.{son}"
@@ -126,6 +140,11 @@ class Savas:
             k.kacti = True
             self.kacanlar.append(k.ad)
             return self._yaz(f"{k.ad} savaştan KAÇTI!", k.ad)
+        if k.iksir and k.can < IKSIR_ESIGI * k.azami:
+            k.iksir -= 1
+            miktar = min(IKSIR_MIKTARI, k.azami - k.can)
+            k.can += miktar
+            return self._yaz(f"{k.ad} iksir içti (+{miktar}).", k.ad)
         if k.hak and k.sinif in ("Şifacı", "Otacı"):
             if k.sinif == "Otacı" and not self.sis:
                 k.hak -= 1
@@ -145,7 +164,9 @@ class Savas:
         if k.hak and k.sinif == "Büyücü" and len(dusmanlar) >= 2:
             k.hak -= 1
             for d in dusmanlar:
-                d.can = max(0, d.can - self.rasgele.randint(*ALEV))
+                yanik = min(d.can, self.rasgele.randint(*ALEV) + k.silah * SILAH_ETKISI)
+                d.can -= yanik
+                k.verilen += yanik
             dusen = sum(1 for d in dusmanlar if d.can == 0)
             ek = f" {dusen} düşman düştü!" if dusen else ""
             return self._yaz(f"{k.ad} alev saçtı; bütün düşmanlar yandı.{ek}", k.ad)

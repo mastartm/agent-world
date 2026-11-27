@@ -5,7 +5,7 @@ Küçük bir 2B dünyada yaşayan yapay zekâ ajanları. Amaç, ajanların karak
 **Durum:** geliştirme aşamasında.
 
 - **İlk sürüm (`main.py`):** 3 ajan, yemek kıtlığı, görme ve duyma, hafıza, güven. Sahte beyinle ya da yerel bir modelle (Ollama) çalışır.
-- **Yeni yön, köy (`koy.py`):** 6 köylünün yaşadığı küçük bir köy: açlık, uyku, iş, ortak sofra, ruh hali; mağara görevleri, grup kurma ve sıra tabanlı savaş. Altın paylaşımı, güven ve yapay zekâ modeli sonraki aşamalarda.
+- **Yeni yön, köy (`koy.py`):** 6 köylünün yaşadığı küçük bir köy: açlık, uyku, iş, ortak sofra, ruh hali; mağara görevleri, grup kurma ve sıra tabanlı savaş, liderin altın paylaşımı, güven ve alışveriş. Yapay zekâ modeli sonraki aşamada.
 
 ## Kurulum (Windows PowerShell, Python 3.12)
 

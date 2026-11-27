@@ -1,6 +1,6 @@
 # Ajan Dünyası
 
-## Yeni: köy (K3, birinci parça: görev ve savaş)
+## Yeni: köy (K3: görev, savaş, altın ve güven)
 
 ```powershell
 .\.venv\Scripts\python.exe koy.py
@@ -18,9 +18,26 @@ Yapay zekâ henüz yok (K4); davranışın tamamı kural.
 - **Savaş:** sıra tabanlı, mağara ekranında izlenir. Savaş başlayınca hız 1x olur. Köy o sırada yaşamaya devam eder.
 - **Ölüm yok:** yere serilen ağır yaralı döner. Canı %40'ın altında olan işe gitmez, evinde yatar.
 
+### Altın ve paylaşım
+- Altın yalnızca zaferde gelir; **seferin lideri paylaştırır**. Tarzı özelliğinden gelir: Ayşe eşit böler, artanı en çok hırpalanana verir. Ali eşit böler, kaçana az verir. Kerem ve Can kendine fazla ayırır. Baran vurulan hasara göre, Zeynep yaralıya fazla verir.
+- Herkes payını kendi beklentisiyle karşılaştırır (en çok darbeyi yiyen, iyileştiren daha fazlasını bekler).
+- Altın demircide harcanır: silah (+2 hasar, 3 seviye), zırh (-2 alınan hasar, 2 seviye), iksir (canı %30'un altında içilir, en çok 2).
+- Görev listesi başa döndükçe canavarlar güçlenir, ödül artar.
+
+### Güven (-10 ile +10)
+| Artıran | Azaltan |
+|---|---|
+| İyileştirilmek, birlikte zafer, hakkından fazla pay | Az pay, liderin kendine fazla ayırması |
+| Birlikte yemek (yavaş, en çok +3) | Savaşta kaçan, gruba alınmamak, yenilgide lider |
+| | Sağlamken gelmeyen (yaralananlar ve yenilenler kırılır) |
+
+Etkisi: güveni -4 ve altında olan, o kişi liderken gruba girmez. Lider güvendiğini gruba öncelikle alır ve kin tuttuğuna az pay verebilir. Şifacı güvendiğine öncelik verir. Güvenmediğiyle aynı sofra keyif kaçırır.
+
 | Tuş | İş |
 |---|---|
-| Köylüye ya da kartına tıkla (1-6) | İhtiyaçlar, özellik, "neden böyle hissediyor" |
+| Köylüye ya da kartına tıkla (1-6) | İhtiyaçlar, eşya, güven, özellik, "neden böyle hissediyor" |
+| I | Güven tablosu: kim kime ne kadar güveniyor |
+| B | Tanrı modu: sıradaki zaferin ödülüne 60 altın ekle |
 | V | Savaş sırasında mağara / köy görünümü |
 | Boşluk | Duraklat |
 | Yukarı / aşağı | Hız: 1x-16x |
@@ -29,7 +46,7 @@ Yapay zekâ henüz yok (K4); davranışın tamamı kural.
 | E | Yer adları |
 | ESC | Çık |
 Olaylar `kayitlar/koy-<tarih>.log` dosyasına yazılır.
-Dosyalar: `koy_harita.py` (harita, yol bulma), `koy_hayat.py` (köy kuralları), `koy_gorev.py` (görev döngüsü), `koy_savas.py` (savaş), `koy_karar.py` (karar anları; K4'te model buraya bağlanacak), `koy.py`, `koy_savas_ekrani.py`, `koy_cizim_araclari.py` (çizim).
+Dosyalar: `koy_harita.py` (harita, yol bulma), `koy_hayat.py` (köy kuralları), `koy_gorev.py` (görev döngüsü), `koy_savas.py` (savaş), `koy_karar.py` (karar anları; K4'te model buraya bağlanacak), `koy.py`, `koy_savas_ekrani.py`, `koy_cizim_araclari.py` (çizim). Altın tarafı: `koy_ekonomi.py` (ödül, paylaşım tepkileri, alışveriş).
 Çizimler: `varliklar/` içindeki Kenney "Tiny Town" ve "Tiny Dungeon" paketleri (CC0, her paketin `License.txt` dosyasında).
 
 Aşağıdaki bölümler ilk sürüme (`main.py`) aittir.

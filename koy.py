@@ -4,7 +4,8 @@
     python koy.py 12      12 numaralı oyun (aynı numara + aynı tuşlar yaklaşık aynı oyun)
 
 Tıkla ya da 1-6: karakter | Boşluk: duraklat | Yukarı/aşağı: hız | V: mağara/köy görünümü
-G: görev ilan et | T: güçlü canavar | Y: kilere yemek | K: yemek bozulsun | E: yer adları | ESC: çık
+I: güven tablosu | G: görev ilan et | T: güçlü canavar | B: ek ganimet
+Y: kilere yemek | K: yemek bozulsun | E: yer adları | ESC: çık
 """
 
 import math
@@ -28,7 +29,7 @@ PANEL_EN, ALT_SERIT = 340, 40
 EKRAN_BOYUTU = (HARITA_EN + PANEL_EN, HARITA_BOY + ALT_SERIT)
 SAAT_SANIYE = 8.0  # 1x hızda bir oyun saati kaç gerçek saniye
 HIZLAR = (1, 2, 4, 8, 16)
-SONUC_SANIYE = 7.0  # savaş bitince mağara görünümü kaç saniye daha kalır
+SONUC_SANIYE = 12.0  # savaş bitince mağara görünümü kaç saniye daha kalır
 KART_UST, KART_ADIM = 114, 48
 
 
@@ -163,7 +164,8 @@ def paneli_ciz(ekran, yazilar, koy, secili):
         if k is secili:
             pygame.draw.rect(ekran, BASLIK, kutu, 2, border_radius=7)
         metin(ekran, yazilar["normal"], f"{k.ad} · {k.sinif}", (kutu.x + 10, kutu.y + 2), YAZI, 190)
-        metin(ekran, yazilar["kucuk"], k.durum, (kutu.x + 10, kutu.y + 22), SOLUK, 190)
+        metin(ekran, yazilar["kucuk"], k.durum, (kutu.x + 10, kutu.y + 22), SOLUK, 138)
+        metin(ekran, yazilar["kucuk"], f"{k.altin} altın", (kutu.x + 152, kutu.y + 22), BASLIK)
         can = 100 * k.can / k.azami_can
         for satir, (ad, deger) in enumerate((("can", can), ("ruh", k.ruh_hali()))):
             y = kutu.y + 7 + satir * 20
@@ -185,7 +187,18 @@ def paneli_ciz(ekran, yazilar, koy, secili):
             cubuk(ekran, sol + 90, y + 6, PANEL_EN - 160, deger, ruh_rengi(deger), 8)
             metin(ekran, yazilar["kucuk"], sayi, (sol + PANEL_EN - 58, y))
             y += 19
-        y += 4
+        y += 2
+        metin(ekran, yazilar["kucuk"],
+              f"Altın {secili.altin}  ·  silah +{secili.silah}  ·  zırh +{secili.zirh}  ·  iksir {secili.iksir}",
+              (sol + 12, y), BASLIK)
+        y += 20
+        metin(ekran, yazilar["kucuk"], "Güveni:", (sol + 12, y), SOLUK)
+        digerleri = [d for d in koy.koyluler if d is not secili]
+        for i, diger in enumerate(digerleri):
+            puan = secili.guven.get(diger.ad, 0)
+            metin(ekran, yazilar["kucuk"], f"{diger.ad} {puan:+d}",
+                  (sol + 74 + i % 3 * 88, y + i // 3 * 17), guven_rengi(puan))
+        y += 38
         metin(ekran, yazilar["normal"], f"Özellik: {secili.ozellik[0]}", (sol + 12, y))
         y += 20
         for satir in sar(yazilar["kucuk"], secili.ozellik[1], PANEL_EN - 24):
@@ -194,11 +207,12 @@ def paneli_ciz(ekran, yazilar, koy, secili):
         y += 5
         metin(ekran, yazilar["normal"], "Neden böyle hissediyor?", (sol + 12, y))
         y += 21
-        dusunceler = sorted(secili.tum_dusunceler(), key=lambda d: d[1])
+        dusunceler = sorted(secili.tum_dusunceler(), key=lambda d: -abs(d[1]))[:7]
+        dusunceler.sort(key=lambda d: d[1])
         if not dusunceler:
             metin(ekran, yazilar["kucuk"], "Aklında özel bir şey yok.", (sol + 12, y), SOLUK)
             y += 17
-        for yazisi, etki in dusunceler[:9]:
+        for yazisi, etki in dusunceler:
             metin(ekran, yazilar["kucuk"], f"{etki:+d}", (sol + 12, y), IYI if etki > 0 else KOTU)
             metin(ekran, yazilar["kucuk"], yazisi, (sol + 48, y), YAZI, PANEL_EN - 58)
             y += 17
@@ -213,13 +227,47 @@ def paneli_ciz(ekran, yazilar, koy, secili):
         y += 17
 
 
+def guven_rengi(puan):
+    return IYI if puan >= 3 else KOTU if puan <= -3 else YAZI
+
+
+def guven_tablosu_ciz(ekran, yazilar, koy):
+    """Satırdaki kişinin sütundakine güveni."""
+    hucre_en, hucre_boy = 104, 40
+    adet = len(koy.koyluler)
+    kutu = pygame.Rect(0, 0, 40 + (adet + 1) * hucre_en, 110 + adet * hucre_boy)
+    kutu.center = (HARITA_EN // 2, HARITA_BOY // 2)
+    ortu = pygame.Surface(kutu.size, pygame.SRCALPHA)
+    pygame.draw.rect(ortu, (30, 22, 34, 238), ortu.get_rect(), border_radius=12)
+    ekran.blit(ortu, kutu)
+    metin(ekran, yazilar["baslik"], "Kim kime ne kadar güveniyor?  (-10 ile +10)", (kutu.x + 20, kutu.y + 12), BASLIK)
+    metin(ekran, yazilar["kucuk"], "Satırdaki kişinin sütundakine güveni. -4 ve altı: onun grubuna girmez. Kapat: I",
+          (kutu.x + 20, kutu.y + 42), SOLUK)
+    ust, sol = kutu.y + 72, kutu.x + 20
+    for i, k in enumerate(koy.koyluler):
+        metin(ekran, yazilar["normal"], k.ad, (sol + (i + 1) * hucre_en + 24, ust))
+        metin(ekran, yazilar["normal"], k.ad, (sol + 4, ust + 28 + i * hucre_boy + 8))
+        for j, diger in enumerate(koy.koyluler):
+            alan = pygame.Rect(sol + (j + 1) * hucre_en + 2, ust + 28 + i * hucre_boy, hucre_en - 4, hucre_boy - 4)
+            puan = k.guven.get(diger.ad, 0)
+            if diger is k:
+                renk = (40, 32, 44)
+            else:  # renk puana göre yeşile ya da kırmızıya kayar
+                hedef, oran = (IYI if puan > 0 else KOTU), abs(puan) / 10
+                renk = tuple(int(a + (b - a) * oran * 0.75) for a, b in zip(KART_RENGI, hedef))
+            pygame.draw.rect(ekran, renk, alan, border_radius=6)
+            if diger is not k:
+                yuzey = yazilar["normal"].render(f"{puan:+d}" if puan else "0", True, YAZI)
+                ekran.blit(yuzey, yuzey.get_rect(center=alan.center))
+
+
 def alt_seridi_ciz(ekran, yazilar, hiz, duraklatildi):
     pygame.draw.rect(ekran, PANEL_RENGI, (0, HARITA_BOY, HARITA_EN, ALT_SERIT))
     durum = "DURAKLATILDI" if duraklatildi else f"Hız {hiz}x"
     metin(ekran, yazilar["normal"], durum, (12, HARITA_BOY + 10), BASLIK)
     metin(ekran, yazilar["kucuk"],
-          "Boşluk: duraklat   Yukarı/aşağı: hız   V: mağara/köy   G: görev ilan et   T: güçlü canavar"
-          "   Y: yemek gönder   K: yemek bozulsun   E: yer adları   ESC: çık",
+          "Boşluk: duraklat   Yukarı/aşağı: hız   V: mağara/köy   I: güven tablosu   G: görev ilan et"
+          "   T: güçlü canavar   B: ek ganimet   Y: yemek gönder   K: yemek bozulsun   E: yer adları   ESC: çık",
           (150, HARITA_BOY + 11), SOLUK)
 
 
@@ -243,6 +291,7 @@ def main():
     calisiyor, duraklatildi, etiketler_acik, zaman = True, False, True, 0.0
     secili, hiz_sirasi = None, 0
     gosterilen = None  # mağara ekranında izlenen savaş
+    tablo_acik = False
     magara_acik, sonuc_kalan, onceki_hiz = False, 0.0, None
     while calisiyor:
         sure = min(saat.tick(60) / 1000, 0.1)  # pencere sürüklenince oyun sıçramasın
@@ -264,6 +313,10 @@ def main():
                     magara_acik = not magara_acik
                 elif olay.key == pygame.K_g:
                     koy.gorevler.hemen_ilan()
+                elif olay.key == pygame.K_i:
+                    tablo_acik = not tablo_acik
+                elif olay.key == pygame.K_b:
+                    koy.gorevler.ganimet_ekle()
                 elif olay.key == pygame.K_t:
                     koy.gorevler.guclu_canavar_gonder()
                 elif olay.key == pygame.K_y:
@@ -304,6 +357,8 @@ def main():
             if gosterilen is not None:
                 etiket(ekran, yazilar["baslik"], "Mağarada savaş var: V ile izle",
                        HARITA_EN // 2, 8, KOTU)
+        if tablo_acik:
+            guven_tablosu_ciz(ekran, yazilar, koy)
         alt_seridi_ciz(ekran, yazilar, HIZLAR[hiz_sirasi], duraklatildi)
         paneli_ciz(ekran, yazilar, koy, secili)
         pygame.display.flip()
