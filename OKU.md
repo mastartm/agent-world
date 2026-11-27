@@ -1,12 +1,40 @@
 # Ajan Dünyası
 
-## Yeni: köy (K3: görev, savaş, altın ve güven)
+## Köy (K4: yapay zekâ bağlı)
 
 ```powershell
 .\.venv\Scripts\python.exe koy.py
 ```
 
-Yapay zekâ henüz yok (K4); davranışın tamamı kural.
+```powershell
+.\.venv\Scripts\python.exe koy.py --model
+```
+
+İlk komut **kural modu**: hızlıdır, kimse konuşmaz. `--model` ile kararların bir kısmını ve konuşmaları yerel model (`qwen3.5:9b`, Ollama) üretir.
+
+### Model ne zaman devreye girer?
+| An | Modelin seçimi |
+|---|---|
+| Görev ilanı | katıl / katılma (yaralı, çok yorgun, çok aç olana sorulmaz) |
+| Zafer | lider: eşit / emeğe göre / yaralıya fazla / kendime fazla |
+| Payını az bulan | itiraz / sus |
+| İtiraz | lider: telafi (kesesinden verir) / açıkla / umursama |
+| Akşam, handa ya da kuyuda (yer başına günde bir) | iki kişi sırayla: dostça / sıradan / sitem |
+| Savaşta canı azalınca | kal / kaç |
+| İyileştirirken birden çok yaralı varsa | kimi |
+
+Her seçimle birlikte bir cümle söyler. **Altın hesabı, savaş hesabı ve güven puanları kuralda kalır.** Model cevap vermezse ya da anlaşılmazsa o karar kurala düşer. Beklerken oyun zamanı durur, pencere donmaz.
+
+- **L** tuşu konuşmaları tam metin gösterir. Gerekçeler (`düşünüyor` satırları) `kayitlar/koy-*.log` dosyasında.
+- **Model modunda ağır oyunları kapat.** World of Warcraft açıkken yapılan denemede cevaplar 23-67 saniye sürdü, ilk cevap yaklaşık 3 dakika. Ekran kartı boşken ölçülen eski sürede cevaplar 3,5-8 saniyeydi (o ölçüm eski küçük oyundaydı).
+- Küçük modelin Türkçesi yer yer bozuk.
+
+### İncelemeye nereden başlanır?
+1. `koy_karar.py`: karakterlerin kural kararları
+2. `koy_model.py`: modele giden metin (`istem_olustur`) ve karakter kartları (`KARTLAR`)
+3. `koy_ekonomi.py`: paylaşım, tepki, itiraz
+4. `koy_gorev.py`, `koy_savas.py`, `koy_hayat.py`: görev, savaş, köy kuralları
+5. `koy_motor.py`: model beklerken pencerenin donmaması
 
 - **6 köylü:** Ali (Savaşçı), Ayşe (Şifacı), Can (Avcı), Kerem (Büyücü), Baran (Baltacı), Zeynep (Otacı).
 - **İhtiyaçlar:** açlık, enerji, can. Enerjisi biten olduğu yerde sızar.
@@ -36,6 +64,7 @@ Etkisi: güveni -4 ve altında olan, o kişi liderken gruba girmez. Lider güven
 | Tuş | İş |
 |---|---|
 | Köylüye ya da kartına tıkla (1-6) | İhtiyaçlar, eşya, güven, özellik, "neden böyle hissediyor" |
+| L | Konuşmalar |
 | I | Güven tablosu: kim kime ne kadar güveniyor |
 | B | Tanrı modu: sıradaki zaferin ödülüne 60 altın ekle |
 | V | Savaş sırasında mağara / köy görünümü |

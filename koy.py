@@ -1,10 +1,11 @@
 """Köy: pencere ve çizim. Kurallar koy_hayat.py, koy_gorev.py ve koy_savas.py içinde.
 
-    python koy.py         rastgele oyun
+    python koy.py         rastgele oyun, kararlar kurallarla, konuşma yok
+    python koy.py --model kararlar ve konuşmalar yerel modelden (Ollama açık olmalı)
     python koy.py 12      12 numaralı oyun (aynı numara + aynı tuşlar yaklaşık aynı oyun)
 
 Tıkla ya da 1-6: karakter | Boşluk: duraklat | Yukarı/aşağı: hız | V: mağara/köy görünümü
-I: güven tablosu | G: görev ilan et | T: güçlü canavar | B: ek ganimet
+L: konuşmalar | I: güven tablosu | G: görev ilan et | T: güçlü canavar | B: ek ganimet
 Y: kilere yemek | K: yemek bozulsun | E: yer adları | ESC: çık
 """
 
@@ -17,6 +18,9 @@ import pygame
 
 import koy_harita as harita
 import koy_hayat as hayat
+import koy_model
+import koy_motor
+import yz_beyin
 from koy_cizim_araclari import (BASLIK, IYI, KARE, KART_RENGI, KOTU, PANEL_RENGI, SOLUK, YAZI,
                                 cubuk, etiket, metin, ruh_rengi, sar)
 from koy_savas_ekrani import SavasEkrani
@@ -29,7 +33,9 @@ PANEL_EN, ALT_SERIT = 340, 40
 EKRAN_BOYUTU = (HARITA_EN + PANEL_EN, HARITA_BOY + ALT_SERIT)
 SAAT_SANIYE = 8.0  # 1x hızda bir oyun saati kaç gerçek saniye
 HIZLAR = (1, 2, 4, 8, 16)
-SONUC_SANIYE = 12.0  # savaş bitince mağara görünümü kaç saniye daha kalır
+SONUC_SANIYE = 14.0
+BALON_SANIYE = 9.0  # konuşma balonu ekranda kaç gerçek saniye kalır
+BALON_EN = 230  # savaş bitince mağara görünümü kaç saniye daha kalır
 KART_UST, KART_ADIM = 114, 48
 
 
@@ -227,6 +233,66 @@ def paneli_ciz(ekran, yazilar, koy, secili):
         y += 17
 
 
+def balonlari_ciz(ekran, yazilar, koy, balonlar):
+    """balonlar: ad -> (söz, bitiş). Haritada görünen konuşanların üstüne, çakışmadan."""
+    yazi = yazilar["kucuk"]
+    cizilen = []
+    sinir = pygame.Rect(0, 0, HARITA_EN, HARITA_BOY)
+    for k in koy.koyluler:
+        if k.ad not in balonlar or k.savasta or (k.uyuyor and k.yer == k.ev):
+            continue
+        satirlar = sar(yazi, f"{k.ad}: {balonlar[k.ad][0]}", BALON_EN)[:5]
+        en = max(yazi.size(s)[0] for s in satirlar) + 16
+        kutu = pygame.Rect(0, 0, en, len(satirlar) * 17 + 8)
+        x, y = konum(k)
+        kutu.midbottom = (int(x) + KARE // 2, int(y) - 30)
+        if kutu.top < 4:  # üstte yer yoksa altına
+            kutu.top = int(y) + KARE + 4
+        kutu.clamp_ip(sinir)
+        for _ in range(12):
+            carpan = next((c for c in cizilen if kutu.colliderect(c)), None)
+            if carpan is None:
+                break
+            kutu.top = carpan.bottom + 3
+            if kutu.bottom > HARITA_BOY:
+                kutu.bottom = carpan.top - 3
+        kutu.clamp_ip(sinir)
+        cizilen.append(kutu)
+        pygame.draw.rect(ekran, (250, 246, 232), kutu, border_radius=8)
+        pygame.draw.rect(ekran, (60, 40, 50), kutu, 2, border_radius=8)
+        for i, satir in enumerate(satirlar):
+            metin(ekran, yazi, satir, (kutu.x + 8, kutu.y + 4 + i * 17), (40, 26, 34))
+
+
+def konusmalari_ciz(ekran, yazilar, koy):
+    """Son konuşmaların tam metni."""
+    kutu = pygame.Rect(0, 0, 900, HARITA_BOY - 80)
+    kutu.center = (HARITA_EN // 2, HARITA_BOY // 2)
+    ortu = pygame.Surface(kutu.size, pygame.SRCALPHA)
+    pygame.draw.rect(ortu, (30, 22, 34, 242), ortu.get_rect(), border_radius=12)
+    ekran.blit(ortu, kutu)
+    metin(ekran, yazilar["baslik"], "Konuşmalar (en yeni altta)  ·  kapat: L", (kutu.x + 20, kutu.y + 12), BASLIK)
+    bloklar, kalan = [], kutu.h - 70
+    for zaman_yazisi, ad, soz in reversed(koy.sozler):
+        satirlar = sar(yazilar["normal"], soz, kutu.w - 60)
+        boy = 20 + len(satirlar) * 20 + 6
+        if boy > kalan:
+            break
+        kalan -= boy
+        bloklar.append((zaman_yazisi, ad, satirlar))
+    y = kutu.y + 52
+    if not bloklar:
+        metin(ekran, yazilar["normal"], "Henüz kimse konuşmadı. Konuşma için oyunu --model ile aç.",
+              (kutu.x + 20, y), SOLUK)
+    for zaman_yazisi, ad, satirlar in reversed(bloklar):
+        metin(ekran, yazilar["kucuk"], f"{ad}  ·  {zaman_yazisi}", (kutu.x + 20, y), BASLIK)
+        y += 20
+        for satir in satirlar:
+            metin(ekran, yazilar["normal"], satir, (kutu.x + 36, y))
+            y += 20
+        y += 6
+
+
 def guven_rengi(puan):
     return IYI if puan >= 3 else KOTU if puan <= -3 else YAZI
 
@@ -261,18 +327,20 @@ def guven_tablosu_ciz(ekran, yazilar, koy):
                 ekran.blit(yuzey, yuzey.get_rect(center=alan.center))
 
 
-def alt_seridi_ciz(ekran, yazilar, hiz, duraklatildi):
+def alt_seridi_ciz(ekran, yazilar, hiz, duraklatildi, model_yazisi=""):
     pygame.draw.rect(ekran, PANEL_RENGI, (0, HARITA_BOY, HARITA_EN, ALT_SERIT))
     durum = "DURAKLATILDI" if duraklatildi else f"Hız {hiz}x"
     metin(ekran, yazilar["normal"], durum, (12, HARITA_BOY + 10), BASLIK)
     metin(ekran, yazilar["kucuk"],
-          "Boşluk: duraklat   Yukarı/aşağı: hız   V: mağara/köy   I: güven tablosu   G: görev ilan et"
-          "   T: güçlü canavar   B: ek ganimet   Y: yemek gönder   K: yemek bozulsun   E: yer adları   ESC: çık",
-          (150, HARITA_BOY + 11), SOLUK)
+          "Boşluk  ↑↓: hız  V: mağara  L: konuşmalar  I: güven  G: görev  T: güçlü canavar"
+          "  B: ganimet  Y: yemek  K: bozulsun  E: adlar  ESC: çık",
+          (140, HARITA_BOY + 11), SOLUK, HARITA_EN - 460)
+    metin(ekran, yazilar["normal"], model_yazisi, (HARITA_EN - 300, HARITA_BOY + 10), BASLIK, 290)
 
 
 def main():
     numara = next((int(a) for a in sys.argv[1:] if a.isdigit()), None)
+    model_acik = "--model" in sys.argv[1:]
     pygame.init()
     ekran = pygame.display.set_mode(EKRAN_BOYUTU)
     pygame.display.set_caption("Ajan Dünyası: Köy")
@@ -281,11 +349,23 @@ def main():
     zemin, nesneler, _ = harita.haritayi_kur()
     arka_plan = arka_plan_ciz(al, zemin, nesneler)
     savas_ekrani = SavasEkrani(al, HARITA_EN, HARITA_BOY)
-    koy = hayat.Koy(numara)
+    model = koy_model.ModelKarar() if model_acik else None
+    koy = hayat.Koy(numara, karar=model)
+    motor = None
+    if model:
+        motor = koy_motor.Motor(koy)
+        model.koy, model.bekle = koy, motor.bekle
+
+    def yap(is_):
+        """Oyunu değiştiren tuşlar; modelliyken oyunun sırası gelince çalışır."""
+        motor.komut(is_) if motor else is_()
 
     KAYIT_KLASORU.mkdir(parents=True, exist_ok=True)
     kayit = KAYIT_KLASORU / f"koy-{datetime.now():%Y-%m-%d-%H%M%S}.log"
-    yazilan = 0
+    yazilan = yazilan_gerekce = 0
+    balonlar, okunan_soz = {}, 0  # ad -> (söz, biteceği gerçek saniye)
+    gercek, dusunme = 0.0, 0.0
+    konusma_acik = False
 
     saat = pygame.time.Clock()
     calisiyor, duraklatildi, etiketler_acik, zaman = True, False, True, 0.0
@@ -295,6 +375,7 @@ def main():
     magara_acik, sonuc_kalan, onceki_hiz = False, 0.0, None
     while calisiyor:
         sure = min(saat.tick(60) / 1000, 0.1)  # pencere sürüklenince oyun sıçramasın
+        gercek += sure
         for olay in pygame.event.get():
             if olay.type == pygame.QUIT:
                 calisiyor = False
@@ -312,17 +393,19 @@ def main():
                 elif olay.key == pygame.K_v and gosterilen is not None:
                     magara_acik = not magara_acik
                 elif olay.key == pygame.K_g:
-                    koy.gorevler.hemen_ilan()
+                    yap(koy.gorevler.hemen_ilan)
                 elif olay.key == pygame.K_i:
-                    tablo_acik = not tablo_acik
+                    tablo_acik, konusma_acik = not tablo_acik, False
+                elif olay.key == pygame.K_l:
+                    konusma_acik, tablo_acik = not konusma_acik, False
                 elif olay.key == pygame.K_b:
-                    koy.gorevler.ganimet_ekle()
+                    yap(koy.gorevler.ganimet_ekle)
                 elif olay.key == pygame.K_t:
-                    koy.gorevler.guclu_canavar_gonder()
+                    yap(koy.gorevler.guclu_canavar_gonder)
                 elif olay.key == pygame.K_y:
-                    koy.yemek_gonder()
+                    yap(koy.yemek_gonder)
                 elif olay.key == pygame.K_k:
-                    koy.kileri_bosalt()
+                    yap(koy.kileri_bosalt)
                 elif pygame.K_1 <= olay.key < pygame.K_1 + len(koy.koyluler):
                     tiklanan = koy.koyluler[olay.key - pygame.K_1]
                     secili = None if secili is tiklanan else tiklanan
@@ -332,7 +415,18 @@ def main():
                     secili = None if tiklanan is secili else tiklanan
         if not duraklatildi:
             zaman += sure
-            koy.ilerlet(sure * HIZLAR[hiz_sirasi] / SAAT_SANIYE)
+            adim = sure * HIZLAR[hiz_sirasi] / SAAT_SANIYE
+            motor.ilerlet(adim) if motor else koy.ilerlet(adim)
+        elif motor and motor.dusunen is None:
+            motor.ilerlet(0)  # duraklatılmışken basılan tuşlar da işlesin
+        dusunme = dusunme + sure if motor and motor.dusunen else 0.0
+
+        for _, ad, soz in koy.sozler[okunan_soz:]:
+            balonlar[ad] = (soz, gercek + BALON_SANIYE)
+        okunan_soz = len(koy.sozler)
+        if motor and motor.dusunen:  # beklerken balonlar kaybolmasın
+            balonlar = {ad: (s, max(bitis, gercek + 3)) for ad, (s, bitis) in balonlar.items()}
+        balonlar = {ad: b for ad, b in balonlar.items() if b[1] > gercek}
 
         savas = koy.gorevler.savas
         if savas is not None and savas is not gosterilen:  # savaş başladı: 1x ve mağara görünümü
@@ -349,6 +443,10 @@ def main():
             with open(kayit, "a", encoding="utf-8") as f:
                 f.writelines(satir + "\n" for satir in koy.olaylar[yazilan:])
             yazilan = len(koy.olaylar)
+        if model and len(model.gerekceler) > yazilan_gerekce:
+            with open(kayit, "a", encoding="utf-8") as f:
+                f.writelines(satir + "\n" for satir in model.gerekceler[yazilan_gerekce:])
+            yazilan_gerekce = len(model.gerekceler)
 
         if magara_acik and gosterilen is not None:
             savas_ekrani.ciz(ekran, yazilar, gosterilen)
@@ -357,9 +455,17 @@ def main():
             if gosterilen is not None:
                 etiket(ekran, yazilar["baslik"], "Mağarada savaş var: V ile izle",
                        HARITA_EN // 2, 8, KOTU)
+        if not (magara_acik and gosterilen is not None):
+            balonlari_ciz(ekran, yazilar, koy, balonlar)
         if tablo_acik:
             guven_tablosu_ciz(ekran, yazilar, koy)
-        alt_seridi_ciz(ekran, yazilar, HIZLAR[hiz_sirasi], duraklatildi)
+        if konusma_acik:
+            konusmalari_ciz(ekran, yazilar, koy)
+        if motor and motor.dusunen:
+            etiket(ekran, yazilar["baslik"], f"{motor.dusunen} düşünüyor... {int(dusunme)} sn",
+                   HARITA_EN // 2, 48, BASLIK)
+        model_yazisi = f"YEREL MODEL · çağrı {model.cagri}" if model else "KURAL MODU (konuşma yok)"
+        alt_seridi_ciz(ekran, yazilar, HIZLAR[hiz_sirasi], duraklatildi, model_yazisi)
         paneli_ciz(ekran, yazilar, koy, secili)
         pygame.display.flip()
 

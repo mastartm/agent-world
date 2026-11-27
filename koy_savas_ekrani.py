@@ -70,9 +70,9 @@ class SavasEkrani:
                 for j, s in enumerate(sutun):
                     self._figur(ekran, yazilar, savas, s, x, ust + j * aralik, sola)
 
-        kutu = pygame.Rect(self.en // 2 - 420, self.boy - 190, 840, 176)
+        kutu = pygame.Rect(self.en // 2 - 500, self.boy - 190, 1000, 182)
         pygame.draw.rect(ekran, arac.PANEL_RENGI, kutu, border_radius=10)
-        son = savas.satirlar[-8:]
+        son = savas.satirlar[-8:]  # kutuya sığan
         for i, satir in enumerate(son):
             renk = arac.YAZI if i == len(son) - 1 else arac.SOLUK
             arac.metin(ekran, yazilar["normal"], satir, (kutu.x + 18, kutu.y + 8 + i * 20), renk, kutu.w - 36)

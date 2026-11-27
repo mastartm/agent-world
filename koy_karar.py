@@ -1,6 +1,7 @@
-"""Karakterlerin KARAR anları. Şimdilik kural; K4'te yapay zekâ modeli buraya bağlanacak.
+"""Karakterlerin KARAR anları: kural sürümü.
 
-Her işlev yalnızca bir seçim döner. Seçimin sonucunu (savaş, yara, düşünce) oyun kuralları belirler.
+Her işlev yalnızca bir seçim döner. Seçimin sonucunu (savaş, yara, altın, güven) oyun kuralları belirler.
+Oyun bu işlevleri `koy.karar` üzerinden çağırır; koy_model.ModelKarar aynı adlarla yerine geçer.
 """
 
 # özellik -> göreve katılma isteği (0-1), durumu iyiyken
@@ -24,14 +25,22 @@ KACIS = {
 IYILESTIRME_ESIGI = 0.55
 
 
-def katil_mi(koylu, rasgele):
-    """(katılıyor mu, katılmıyorsa gerekçe) döner."""
+def katilamaz(koylu):
+    """Bedeni izin vermiyorsa gerekçe, veriyorsa None. Bu karar modele sorulmaz."""
     if koylu.can < 0.65 * koylu.azami_can:
-        return False, "yaralı"
+        return "yaralı"
     if koylu.enerji < 30:
-        return False, "çok yorgun"
+        return "çok yorgun"
     if koylu.aclik >= 75:
-        return False, "çok aç"
+        return "çok aç"
+    return None
+
+
+def katil_mi(koylu, rasgele, koy=None, gorev=None):
+    """(katılıyor mu, katılmıyorsa gerekçe) döner."""
+    engel = katilamaz(koylu)
+    if engel:
+        return False, engel
     istek = CESARET[koylu.ozellik[0]] + (koylu.ruh_hali() - 55) / 100
     if rasgele.random() < istek:
         return True, ""
@@ -54,10 +63,33 @@ def gruptan_cekilir_mi(koylu, lider):
     return koylu.guven.get(lider.ad, 0) <= GUVENSIZLIK
 
 
-def paylasim(lider, grup, savas, toplam):
+def pay_tepkisi(koylu, lider, pay, beklenen, rasgele, koy=None):
+    """Payını az bulan: "itiraz" ya da "sus"."""
+    egilim = {"Gözü kara": 0.9, "Gece kuşu": 0.7, "Temkinli bilgin": 0.4,
+              "Erkenci": 0.4, "Sıcakkanlı": 0.25, "Yalnız kurt": 0.2}[koylu.ozellik[0]]
+    if pay < 0.6 * beklenen:
+        egilim += 0.2
+    return "itiraz" if rasgele.random() < egilim else "sus"
+
+
+def itiraza_cevap(lider, itirazci, fark, koy=None):
+    """Lider: "telafi" (aradaki farkı kendi kesesinden verir), "acikla" ya da "umursama"."""
+    if lider.guven.get(itirazci.ad, 0) <= GUVENSIZLIK:
+        return "umursama"
+    return {"Sıcakkanlı": "telafi", "Erkenci": "telafi", "Yalnız kurt": "acikla",
+            "Temkinli bilgin": "acikla", "Gece kuşu": "umursama", "Gözü kara": "umursama"}[lider.ozellik[0]]
+
+
+def sohbet_sozu(konusan, dinleyen, gelen_soz, rasgele, koy=None):
+    """Akşam sohbetinde konuşanın tavrı: "dostça", "sıradan" ya da "sitem". Kural sürümü konuşmaz."""
+    puan = konusan.guven.get(dinleyen.ad, 0)
+    return "dostça" if puan >= 3 else "sitem" if puan <= -3 else "sıradan"
+
+
+def paylasim(lider, grup, savas, toplam, koy=None, tarz=None):
     """Lider altını bölüştürür: ad -> miktar. Toplam tam dağıtılır. Tarzı özelliğinden gelir."""
     savascilar = {s.ad: s for s in savas.kahramanlar}
-    tarz = lider.ozellik[0]
+    tarz = tarz or lider.ozellik[0]
     agirlik = {k.ad: 1.0 for k in grup}
     ortalama_vurus = sum(s.verilen for s in savascilar.values()) / len(savascilar) or 1
     for k in grup:

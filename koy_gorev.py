@@ -60,6 +60,8 @@ class GorevYoneticisi:
     # --- dışarıdan ---
 
     def aciklama(self):
+        if self.durum == "yok" and self.gorev is not None:
+            return f"{self.baslik()}: karar veriliyor", f"Ödül {self.odul()} altın"
         if self.durum == "yok":
             gun = int(self.sonraki_ilan // 24) + 1
             return "İlan yok.", f"Yeni ilan: {gun}. gün {int(self.sonraki_ilan % 24):02d}:00"
@@ -122,7 +124,7 @@ class GorevYoneticisi:
             if k.uyuyor:
                 katiliyor, neden = False, "uyuyordu"
             else:
-                katiliyor, neden = koy_karar.katil_mi(k, self.koy.rasgele)
+                katiliyor, neden = self.koy.karar.katil_mi(k, self.koy.rasgele, self.koy, self.gorev)
             if katiliyor:
                 istekliler.append(k)
             else:
@@ -177,7 +179,7 @@ class GorevYoneticisi:
                       for k in hazirlar]
         kat = 1 + min(EN_COK_ARTIS, DALGA_ARTISI * self.dalga)
         self.savas = koy_savas.Savas(savascilar, koy_savas.canavarlari_olustur(self.gorev[2], kat),
-                                     self.koy.rasgele)
+                                     self.koy.rasgele, self.koy.karar)
         self.savas.baslik = self.baslik()
         for k in hazirlar:
             k.savasta, k.durum = True, "mağarada savaşıyor"

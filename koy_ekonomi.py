@@ -56,7 +56,7 @@ def _hak_algisi(koylu, savas):
 
 def paylastir(koy, grup, lider, savas, toplam):
     """Lider paylaştırır, herkes payını kendi beklentisiyle karşılaştırır."""
-    paylar = koy_karar.paylasim(lider, grup, savas, toplam)
+    paylar = koy.karar.paylasim(lider, grup, savas, toplam, koy)
     assert sum(paylar.values()) == toplam and min(paylar.values()) >= 0
     for k in grup:
         k.altin += paylar[k.ad]
@@ -69,11 +69,14 @@ def paylastir(koy, grup, lider, savas, toplam):
     haklar = {k.ad: _hak_algisi(k, savas) for k in grup}
     kendine_fazla = paylar[lider.ad] > 1.2 * esit
     simdi = koy.zaman
+    az_alanlar = []  # (köylü, beklediği miktar)
     for k in grup:
         if k is lider:
             continue
         beklenen = toplam * haklar[k.ad] / sum(haklar.values())
         oran = paylar[k.ad] / beklenen
+        if oran < 0.85:
+            az_alanlar.append((k, beklenen))
         if oran < 0.6:
             k.dusun("pay", f"{lider.ad} hakkımı yedi", -12, simdi, 72)
             k.guven_degistir(lider.ad, -3)
@@ -92,3 +95,46 @@ def paylastir(koy, grup, lider, savas, toplam):
             k.dusun("pay", "Paylaşım adildi", 3, simdi, 36)  # beklenen buydu; güven değişmez
     if kendine_fazla:
         lider.dusun("pay", "Büyük payı hak ettim", 5, simdi, 48)
+    for k, beklenen in az_alanlar:
+        _itiraz(koy, k, lider, paylar[k.ad], beklenen, savas)
+
+
+def _sozleri_ekle(koy, savas, once):
+    """Karar sırasında söylenen cümleler mağara ekranında da görünsün."""
+    savas.satirlar.extend(f'{ad}: "{soz}"' for _, ad, soz in koy.sozler[once:])
+
+
+def _itiraz(koy, k, lider, pay, beklenen, savas):
+    """Pazarlık: payını az bulan itiraz edebilir; lider telafi eder, açıklar ya da umursamaz."""
+    once = len(koy.sozler)
+    tepki = koy.karar.pay_tepkisi(k, lider, pay, beklenen, koy.rasgele, koy)
+    _sozleri_ekle(koy, savas, once)
+    if tepki != "itiraz":
+        return
+    savas.satirlar.append(f"{k.ad} paya itiraz etti.")
+    koy.olay(f"{k.ad}, {lider.ad} ile pay yüzünden tartışıyor.")
+    fark = max(1, round(beklenen - pay))
+    once = len(koy.sozler)
+    cevap = koy.karar.itiraza_cevap(lider, k, fark, koy)
+    _sozleri_ekle(koy, savas, once)
+    simdi = koy.zaman
+    odenen = min(fark, lider.altin) if cevap == "telafi" else 0
+    if odenen:
+        lider.altin -= odenen
+        k.altin += odenen
+        k.dusun("pay", f"{lider.ad} gönlümü aldı", 4, simdi, 48)
+        k.guven_degistir(lider.ad, 3)
+        lider.dusun("barisma", f"{k.ad} ile anlaşmazlığı çözdüm", 3, simdi, 36)
+        sonuc = f"{lider.ad}, {k.ad} için kesesinden {odenen} altın verdi."
+    elif cevap == "umursama":
+        k.dusun("pay", f"{lider.ad} itirazımı umursamadı", -12, simdi, 72)
+        k.guven_degistir(lider.ad, -2)
+        lider.guven_degistir(k.ad, -1)
+        sonuc = f"{lider.ad}, {k.ad} adlı arkadaşının itirazını umursamadı."
+    else:
+        k.dusun("pay", f"{lider.ad} açıkladı ama içime sinmedi", -4, simdi, 48)
+        if k.guven.get(lider.ad, 0) >= -3:
+            k.guven_degistir(lider.ad, 1)
+        sonuc = f"{lider.ad} paylaşımın gerekçesini anlattı."
+    savas.satirlar.append(sonuc)
+    koy.olay(sonuc)

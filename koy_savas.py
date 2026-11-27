@@ -43,6 +43,7 @@ class Savasci:
         self.silah, self.zirh, self.iksir = silah, zirh, iksir
         self.guven = dict(guven or {})  # ad -> güven; şifacının seçimini etkiler
         self.verilen = self.alinan = 0  # savaşta vurduğu ve yediği hasar
+        self.soruldu = None  # model: "kaçayım mı" en son hangi canda soruldu
         self.azami, self.en_az, self.en_cok, self.agirlik = SINIFLAR[sinif]
         self.can = self.azami if can is None else max(1, min(self.azami, int(can)))
         self.hak = OZEL_HAK.get(sinif, 0)
@@ -76,8 +77,9 @@ def canavarlari_olustur(adlar, kat=1.0):
 
 
 class Savas:
-    def __init__(self, kahramanlar, canavarlar, rasgele):
+    def __init__(self, kahramanlar, canavarlar, rasgele, karar=koy_karar):
         self.kahramanlar, self.canavarlar, self.rasgele = kahramanlar, canavarlar, rasgele
+        self.karar = karar  # kaçma ve iyileştirme seçimini yapan
         self.sonuc = None  # "zafer", "yenilgi", "çekilme"
         self.satirlar = []
         self.yapan = self.hedef = None  # ekranda vurgulanacaklar (adlar)
@@ -136,7 +138,7 @@ class Savas:
 
     def _kahraman_hamlesi(self, k):
         yoldaslar = [d for d in self._ayaktakiler(self.kahramanlar) if d is not k]
-        if yoldaslar and koy_karar.kacar_mi(k, self.rasgele):
+        if yoldaslar and self.karar.kacar_mi(k, self.rasgele):
             k.kacti = True
             self.kacanlar.append(k.ad)
             return self._yaz(f"{k.ad} savaştan KAÇTI!", k.ad)
@@ -150,7 +152,7 @@ class Savas:
                 k.hak -= 1
                 self.sis = True
                 return self._yaz(f"{k.ad} acı ot dumanı yaktı; canavarlar zayıfladı.", k.ad)
-            hasta = koy_karar.kimi_iyilestirir(k, self._ayaktakiler(self.kahramanlar))
+            hasta = self.karar.kimi_iyilestirir(k, self._ayaktakiler(self.kahramanlar))
             if hasta is not None:
                 k.hak -= 1
                 aralik = IYILESTIRME if k.sinif == "Şifacı" else MERHEM

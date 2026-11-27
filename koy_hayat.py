@@ -41,6 +41,11 @@ AGIR_YARA, HAFIF_YARA = 0.4, 0.75
 CAN_YENILEME = {"uyku": 1.5, "yatak": 1.2, "ayakta": 0.5}  # saatlik
 SOHBET_YERLERI = ("Han", "Kuyu")
 SOFRADAN_EN_COK_GUVEN = 3  # birlikte yemekle bir kişiye en fazla bu kadar güven kazanılır
+SOHBETTEN_EN_COK_GUVEN = 3  # akşam sohbetiyle de en fazla bu kadar
+SOHBET_ETKISI = {"dostça": 1, "sıradan": 0, "sitem": -1}
+# bu düşünceler her gün tekrar eder; hafızaya yazılmaz
+SIRADAN_DUSUNCELER = {"yemek", "urun", "uyku", "sofra", "aksam", "is", "kuskulu"}
+HAFIZA_BOYU = 25
 
 
 @dataclass
@@ -68,6 +73,9 @@ class Koylu:
         self.guven = {}  # ad -> -10..+10
         self.sofra_guveni = {}  # ad -> sofradan kazanılan güven
         self.sofra_gunu = {}  # ad -> en son hangi gün sayıldı
+        self.sohbet_guveni = {}  # ad -> sohbetten kazanılan güven
+        self.hafiza = []  # "3. gün: ..." önemli olaylar; modele gider
+        self.sozlerim = []  # son söylediği cümleler
 
         self.aclik = 20.0
         self.enerji = 90.0
@@ -103,6 +111,10 @@ class Koylu:
 
     def dusun(self, anahtar, metin, etki, simdi, sure):
         """Aynı anahtar yenilenir; aynı düşünce üst üste birikmez."""
+        eski = self.dusunceler.get(anahtar)
+        if anahtar not in SIRADAN_DUSUNCELER and (eski is None or eski.metin != metin):
+            self.hafiza.append(f"{int(simdi // 24) + 1}. gün: {metin}")
+            del self.hafiza[:-HAFIZA_BOYU]
         self.dusunceler[anahtar] = Dusunce(metin, etki, simdi + sure)
 
     def ihtiyac_dusunceleri(self):
@@ -149,8 +161,11 @@ def koyluleri_olustur():
             for sira, satir in enumerate(tablo)]
 
 class Koy:
-    def __init__(self, tohum=None):
+    def __init__(self, tohum=None, karar=None):
         self.rasgele = random.Random(tohum)
+        self.karar = karar or koy_karar  # model bağlanınca koy_model.ModelKarar
+        self.sozler = []  # (saat yazısı, ad, söz)
+        self._sohbet_edilen = set()  # (gün, yer)
         _, _, self.kapali = harita.haritayi_kur()
         self.koyluler = koyluleri_olustur()
         self.zaman = 8.0  # oyun başından beri saat; 0 = 1. günün gece yarısı
@@ -174,6 +189,13 @@ class Koy:
 
     def olay(self, metin):
         self.olaylar.append(f"{self.saat_yazisi()}  {metin}")
+
+    def soyle(self, koylu, soz):
+        """Bir köylünün yüksek sesle söylediği cümle."""
+        koylu.sozlerim.append(soz)
+        del koylu.sozlerim[:-3]
+        self.sozler.append((self.saat_yazisi(), koylu.ad, soz))
+        self.olay(f'{koylu.ad}: "{soz}"')
 
     def ilerlet(self, sure):
         while sure > 1e-9:
@@ -310,6 +332,7 @@ class Koy:
         else:
             k.durum = "dinleniyor"
             self._aksam_sohbeti(k)
+            self._karsilikli_sohbet(k)
 
     def _yuru(self, k, dt):
         if k.yol:
@@ -388,3 +411,34 @@ class Koy:
         if yanindakiler and "aksam" not in k.dusunceler:
             etki = 2 if k.ozellik[0] == "Yalnız kurt" else 5
             k.dusun("aksam", f"Akşam {', '.join(yanindakiler)} ile vakit geçirdim", etki, self.zaman, 8)
+
+    def _karsilikli_sohbet(self, k):
+        """Akşam aynı yerde olan iki kişi bir kez konuşur; her sözün tavrı dinleyenin güvenini etkiler."""
+        if k.yer not in SOHBET_YERLERI or (self.gun, k.yer) in self._sohbet_edilen or self.saat < IS_SAATLERI[1]:
+            return
+        yanindakiler = [d for d in self.koyluler
+                        if d is not k and not d.uyuyor and not d.savasta
+                        and d.yer == k.yer and d.yemek_kalan == 0]
+        if not yanindakiler:
+            return
+        self._sohbet_edilen.add((self.gun, k.yer))
+        # aralarında en çok konuşacak şey olan: güveni sıfırdan en uzak olduğu kişi
+        diger = max(yanindakiler, key=lambda d: abs(k.guven.get(d.ad, 0)))
+        soz = None
+        for konusan, dinleyen in ((k, diger), (diger, k)):
+            once = len(self.sozler)
+            tavir = self.karar.sohbet_sozu(konusan, dinleyen, soz, self.rasgele, self)
+            soz = self.sozler[-1][2] if len(self.sozler) > once else None
+            self._tavrin_etkisi(konusan, dinleyen, tavir)
+
+    def _tavrin_etkisi(self, konusan, dinleyen, tavir):
+        etki = SOHBET_ETKISI.get(tavir, 0)
+        if etki > 0:
+            if dinleyen.sohbet_guveni.get(konusan.ad, 0) >= SOHBETTEN_EN_COK_GUVEN:
+                return
+            dinleyen.sohbet_guveni[konusan.ad] = dinleyen.sohbet_guveni.get(konusan.ad, 0) + 1
+            dinleyen.dusun("sohbet", f"{konusan.ad} ile güzel konuştuk", 4, self.zaman, 20)
+        elif etki < 0:
+            dinleyen.dusun("sohbet", f"{konusan.ad} bana sitem etti", -5, self.zaman, 24)
+            self.olay(f"{konusan.ad}, {dinleyen.ad} adlı arkadaşına sitem etti.")
+        dinleyen.guven_degistir(konusan.ad, etki)
