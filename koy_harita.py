@@ -48,6 +48,7 @@ YERLER = {
     "Kuyu": (12, 8),
     "Tarla": (10, 11),
     "Mağara": (20, 3),
+    "Orman": (21, 7),
 }
 
 # Haritada yazacak adlar: ad -> (orta noktanın x'i, y'si), kare cinsinden

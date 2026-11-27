@@ -1,13 +1,30 @@
 # Ajan Dünyası
 
-## Yeni: köy (K1, görüntü denemesi)
+## Yeni: köy (K2, köy hayatı)
 
 ```powershell
 .\.venv\Scripts\python.exe koy.py
 ```
 
-Yalnızca görünüş: köy haritası ve dolaşan 3 karakter. Boşluk duraklatır, E yer adlarını açıp kapatır, ESC çıkar.
-Dosyalar: `koy_harita.py` (harita, yol bulma), `koy.py` (çizim, yürüme).
+Yapay zekâ henüz yok (K4); davranışın tamamı kural.
+
+- **İhtiyaçlar:** açlık ve enerji. Enerjisi biten olduğu yerde sızar.
+- **Gün:** 07-18 iş, 12-14 ve 19-21 handa yemek, akşam dinlenme, gece uyku. 1x hızda bir oyun saati 8 saniye.
+- **Kiler:** handaki ortak yemek. Ayşe ve Can 3 saatlik işte 0-2 porsiyon getirir. Ali nöbet tutar, yemek getirmez.
+- **Ruh hali:** 50 + düşünceler. 30'un altına düşen işe gitmez, 40'a çıkınca toparlanır.
+- **Özellikler:** Sıcakkanlı (Ayşe), Yalnız kurt (Ali), Gece kuşu (Can).
+
+| Tuş | İş |
+|---|---|
+| Karaktere ya da kartına tıkla (1-3) | İhtiyaçlar, özellik, "neden böyle hissediyor" |
+| Boşluk | Duraklat |
+| Yukarı / aşağı | Hız: 1x-16x |
+| Y / K | Kilere yemek gönder / kilerdeki yemek bozulsun |
+| E | Yer adları |
+| ESC | Çık |
+
+Olaylar `kayitlar/koy-<tarih>.log` dosyasına yazılır.
+Dosyalar: `koy_harita.py` (harita, yol bulma), `koy_hayat.py` (kurallar), `koy.py` (pencere, çizim).
 Çizimler: `varliklar/` içindeki Kenney "Tiny Town" ve "Tiny Dungeon" paketleri (CC0, her paketin `License.txt` dosyasında).
 
 Aşağıdaki bölümler ilk sürüme (`main.py`) aittir.

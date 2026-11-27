@@ -1,72 +1,35 @@
-"""K1 görüntü denemesi: köy haritası ve içinde dolaşan 3 karakter.
+"""Köy: pencere ve çizim. Kurallar koy_hayat.py içinde.
 
-    python koy.py
+    python koy.py         rastgele oyun
+    python koy.py 12      12 numaralı oyun (aynı numara + aynı tuşlar yaklaşık aynı oyun)
 
-Henüz açlık, görev, konuşma ya da yapay zekâ yok; yalnızca görünüş.
-Boşluk: duraklat | E: yer adlarını aç/kapat | ESC: çık
+Tıkla ya da 1-3: karakter | Boşluk: duraklat | Yukarı/aşağı: hız
+Y: kilere yemek | K: kiler bozulsun | E: yer adları | ESC: çık
 """
 
 import math
-import random
+import sys
+from datetime import datetime
 from pathlib import Path
 
 import pygame
 
 import koy_harita as harita
+import koy_hayat as hayat
 
 VARLIKLAR = Path(__file__).parent / "varliklar"
+KAYIT_KLASORU = Path(__file__).parent / "kayitlar"
 PAKETLER = {"T": "tiny-town", "D": "tiny-dungeon"}
 KARE = 48  # 16 piksellik karo 3 kat büyütülür
-ALT_SERIT = 40
-EKRAN_BOYUTU = (harita.GENISLIK * KARE, harita.YUKSEKLIK * KARE + ALT_SERIT)
-HIZ = 1.6  # kare / saniye
+HARITA_EN, HARITA_BOY = harita.GENISLIK * KARE, harita.YUKSEKLIK * KARE
+PANEL_EN, ALT_SERIT = 330, 40
+EKRAN_BOYUTU = (HARITA_EN + PANEL_EN, HARITA_BOY + ALT_SERIT)
+SAAT_SANIYE = 8.0  # 1x hızda bir oyun saati kaç gerçek saniye
+HIZLAR = (1, 2, 4, 8, 16)
 
-
-class Karakter:
-    def __init__(self, ad, sinif, karo, ev):
-        self.ad, self.sinif, self.karo = ad, sinif, karo
-        self.kare = harita.YERLER[ev]  # yürürken bulunduğu son tam kare
-        self.hedef = None  # gidilen yerin adı
-        self.yol = []
-        self.adim = 0.0  # self.kare ile yol[0] arası, 0-1
-        self.bekleme = random.uniform(0.5, 2.5)
-        self.yer = ev
-        self.sola_bakiyor = False
-
-    def ilerle(self, sure, kapali):
-        if not self.yol:
-            self.bekleme -= sure
-            if self.bekleme <= 0:
-                self.hedef = random.choice([y for y in harita.YERLER if y != self.yer])
-                self.yol = harita.yol_bul(self.kare, harita.YERLER[self.hedef], kapali)
-            return
-        self.adim += sure * HIZ
-        while self.adim >= 1 and self.yol:
-            self.adim -= 1
-            self.kare = self.yol.pop(0)
-        if self.yol:
-            if self.yol[0][0] != self.kare[0]:
-                self.sola_bakiyor = self.yol[0][0] < self.kare[0]
-        else:
-            self.adim, self.yer, self.hedef = 0.0, self.hedef, None
-            self.bekleme = random.uniform(2.0, 5.0)
-
-    def konum(self):
-        """Ekrandaki sol üst köşe (piksel); yürürken iki kare arasında."""
-        x, y = self.kare
-        if self.yol:
-            nx, ny = self.yol[0]
-            x += (nx - x) * self.adim
-            y += (ny - y) * self.adim
-        return x * KARE, y * KARE
-
-
-def karakterleri_olustur():
-    return [
-        Karakter("Ali", "Savaşçı", 96, "Savaşçının evi"),
-        Karakter("Ayşe", "Şifacı", 99, "Şifacının evi"),
-        Karakter("Can", "Avcı", 112, "Avcının kulübesi"),
-    ]
+YAZI, SOLUK, BASLIK = (232, 228, 220), (170, 160, 170), (250, 226, 160)
+IYI, ORTA, KOTU = (120, 196, 96), (232, 188, 70), (220, 90, 76)
+PANEL_RENGI, KART_RENGI = (38, 30, 40), (56, 46, 60)
 
 
 def karolari_yukle():
@@ -82,76 +45,230 @@ def karolari_yukle():
     return al
 
 
+def yazi_tipleri():
+    return {
+        "kucuk": pygame.font.SysFont("segoeui", 13),
+        "normal": pygame.font.SysFont("segoeui", 15, bold=True),
+        "baslik": pygame.font.SysFont("segoeui", 19, bold=True),
+    }
+
+
 def arka_plan_ciz(al, zemin, nesneler):
     """Hiç değişmeyen kısım bir kez çizilir."""
-    resim = pygame.Surface((harita.GENISLIK * KARE, harita.YUKSEKLIK * KARE))
+    resim = pygame.Surface((HARITA_EN, HARITA_BOY))
     for katman in (zemin, nesneler):
         for (x, y), (paket, no) in katman.items():
             resim.blit(al(paket, no), (x * KARE, y * KARE))
     return resim
 
 
-def etiket(ekran, yazi, metin, orta_x, ust_y, renk=(255, 255, 255)):
-    """Koyu zeminli küçük yazı; ekranın dışına taşmaz."""
-    yuzey = yazi.render(metin, True, renk)
+def konum(k):
+    """Karakterin ekrandaki sol üst köşesi; yürürken iki kare arasında."""
+    x, y = k.kare
+    if k.yol:
+        nx, ny = k.yol[0]
+        x += (nx - x) * k.adim
+        y += (ny - y) * k.adim
+    return x * KARE, y * KARE
+
+
+def karanlik(saat):
+    """Gece örtüsünün koyuluğu (0-140). 18-21 arası kararır, 5-7 arası aydınlanır."""
+    if 7 <= saat < 18:
+        return 0
+    if 18 <= saat < 21:
+        return int(140 * (saat - 18) / 3)
+    if 5 <= saat < 7:
+        return int(140 * (7 - saat) / 2)
+    return 140
+
+
+def ruh_rengi(ruh):
+    return IYI if ruh >= 55 else ORTA if ruh >= hayat.KEYIFSIZ else KOTU
+
+
+def cubuk(ekran, x, y, en, deger, renk, boy=6):
+    pygame.draw.rect(ekran, (20, 14, 22), (x - 1, y - 1, en + 2, boy + 2))
+    pygame.draw.rect(ekran, renk, (x, y, int(en * deger / 100), boy))
+
+
+def metin(ekran, yazi, icerik, nokta, renk=YAZI, en=None):
+    """Yazıyı çizer; en verilirse sığmayan kısmı '…' ile keser."""
+    if en is not None and yazi.size(icerik)[0] > en:
+        while icerik and yazi.size(icerik + "…")[0] > en:
+            icerik = icerik[:-1]
+        icerik += "…"
+    ekran.blit(yazi.render(icerik, True, renk), nokta)
+
+
+def etiket(ekran, yazi, icerik, orta_x, ust_y, renk=(255, 255, 255)):
+    """Koyu zeminli küçük yazı; haritanın dışına taşmaz."""
+    yuzey = yazi.render(icerik, True, renk)
     kutu = yuzey.get_rect(midtop=(orta_x, ust_y)).inflate(10, 2)
-    kutu.clamp_ip(ekran.get_rect())
+    kutu.clamp_ip(pygame.Rect(0, 0, HARITA_EN, HARITA_BOY))
     zemin = pygame.Surface(kutu.size, pygame.SRCALPHA)
-    pygame.draw.rect(zemin, (30, 22, 30, 185), zemin.get_rect(), border_radius=5)
+    pygame.draw.rect(zemin, (30, 22, 30, 190), zemin.get_rect(), border_radius=5)
     ekran.blit(zemin, kutu)
     ekran.blit(yuzey, yuzey.get_rect(center=kutu.center))
 
 
-def ciz(ekran, yazilar, al, arka_plan, karakterler, zaman, etiketler_acik, duraklatildi):
-    kucuk, normal = yazilar
-    ekran.blit(arka_plan, (0, 0))
-    if etiketler_acik:
-        for ad, (x, y) in harita.ETIKETLER.items():
-            etiket(ekran, kucuk, ad, int(x * KARE), int(y * KARE) + 2, (250, 226, 160))
+def kart_alani(sira):
+    return pygame.Rect(HARITA_EN + 10, 66 + sira * 64, PANEL_EN - 20, 58)
 
-    # aşağıdaki karakter öndedir
-    for k in sorted(karakterler, key=lambda k: k.konum()[1]):
-        x, y = k.konum()
-        zipla = abs(math.sin(zaman * 10)) * 5 if k.yol else 0
+
+def tiklanan_koylu(koy, nokta):
+    for k in koy.koyluler:
+        if kart_alani(k.sira).collidepoint(nokta):
+            return k
+    for k in sorted(koy.koyluler, key=lambda k: -konum(k)[1]):
+        x, y = konum(k)
+        if pygame.Rect(x, y - 24, KARE, KARE + 24).collidepoint(nokta):
+            return k
+    return None
+
+
+def haritayi_ciz(ekran, yazilar, al, arka_plan, koy, zaman, etiketler_acik, secili):
+    ekran.blit(arka_plan, (0, 0))
+    siradakiler = sorted(koy.koyluler, key=lambda k: konum(k)[1])  # aşağıdaki öndedir
+    for k in siradakiler:
+        x, y = konum(k)
+        evde_uyuyor = k.uyuyor and k.yer == k.ev
+        if evde_uyuyor:
+            continue
+        if k is secili:
+            pygame.draw.ellipse(ekran, BASLIK, (x + 5, y + KARE - 16, KARE - 10, 15), 2)
         golge = pygame.Surface((KARE, KARE), pygame.SRCALPHA)
         pygame.draw.ellipse(golge, (0, 0, 0, 70), (10, KARE - 13, KARE - 20, 10))
         ekran.blit(golge, (x, y))
         resim = al("D", k.karo)
         if k.sola_bakiyor:
             resim = pygame.transform.flip(resim, True, False)
+        if k.uyuyor:  # yerde sızan yan yatar
+            resim = pygame.transform.rotate(resim, 90)
+        zipla = abs(math.sin(zaman * 10)) * 5 if k.yol else 0
         ekran.blit(resim, (x, y - zipla))
-    for k in karakterler:
-        x, y = k.konum()
-        etiket(ekran, normal, k.ad, int(x) + KARE // 2, int(y) - 18)
 
-    alt = harita.YUKSEKLIK * KARE
-    pygame.draw.rect(ekran, (38, 30, 40), (0, alt, EKRAN_BOYUTU[0], ALT_SERIT))
-    durum = "   |   ".join(
-        f"{k.ad} ({k.sinif}): " + (f"→ {k.hedef}" if k.hedef else k.yer) for k in karakterler
-    )
-    ekran.blit(normal.render(durum, True, (232, 228, 220)), (12, alt + 10))
-    ipucu = "DURAKLATILDI" if duraklatildi else "Boşluk: duraklat   E: adlar   ESC: çık"
-    yuzey = kucuk.render(ipucu, True, (170, 160, 170))
-    ekran.blit(yuzey, yuzey.get_rect(topright=(EKRAN_BOYUTU[0] - 12, alt + 12)))
+    koyuluk = karanlik(koy.saat)
+    if koyuluk:
+        gece = pygame.Surface((HARITA_EN, HARITA_BOY), pygame.SRCALPHA)
+        gece.fill((14, 18, 60, koyuluk))
+        ekran.blit(gece, (0, 0))
+
+    if etiketler_acik:
+        for ad, (x, y) in harita.ETIKETLER.items():
+            etiket(ekran, yazilar["kucuk"], ad, int(x * KARE), int(y * KARE) + 2, BASLIK)
+    for k in siradakiler:
+        x, y = konum(k)
+        orta = int(x) + KARE // 2
+        if k.uyuyor and k.yer == k.ev:
+            etiket(ekran, yazilar["normal"], f"{k.ad}  z z", orta, int(y) - 22, (190, 210, 255))
+            continue
+        etiket(ekran, yazilar["normal"], k.ad + ("  z z" if k.uyuyor else ""), orta, int(y) - 26)
+        cubuk(ekran, orta - 18, int(y) - 5, 36, k.ruh_hali(), ruh_rengi(k.ruh_hali()), 4)
+
+
+def paneli_ciz(ekran, yazilar, koy, secili):
+    sol = HARITA_EN
+    pygame.draw.rect(ekran, PANEL_RENGI, (sol, 0, PANEL_EN, EKRAN_BOYUTU[1]))
+    metin(ekran, yazilar["baslik"], koy.saat_yazisi(), (sol + 12, 8), BASLIK)
+    metin(ekran, yazilar["normal"], f"Handaki yemek: {koy.kiler} porsiyon", (sol + 12, 36),
+          YAZI if koy.kiler else KOTU)
+
+    for k in koy.koyluler:
+        kutu = kart_alani(k.sira)
+        pygame.draw.rect(ekran, KART_RENGI, kutu, border_radius=7)
+        if k is secili:
+            pygame.draw.rect(ekran, BASLIK, kutu, 2, border_radius=7)
+        metin(ekran, yazilar["normal"], f"{k.ad} · {k.sinif}", (kutu.x + 10, kutu.y + 5))
+        metin(ekran, yazilar["kucuk"], k.durum, (kutu.x + 10, kutu.y + 24), SOLUK, kutu.w - 20)
+        cubuk(ekran, kutu.x + 10, kutu.y + 46, kutu.w - 60, k.ruh_hali(), ruh_rengi(k.ruh_hali()))
+        metin(ekran, yazilar["kucuk"], str(k.ruh_hali()), (kutu.right - 38, kutu.y + 39))
+
+    y = 266
+    if secili is None:
+        metin(ekran, yazilar["kucuk"], "Ayrıntı için bir karaktere tıkla (1, 2, 3).", (sol + 12, y), SOLUK)
+        y += 28
+    else:
+        for ad, deger, renk in (
+            ("Tokluk", 100 - secili.aclik, ruh_rengi(100 - secili.aclik)),
+            ("Enerji", secili.enerji, ruh_rengi(secili.enerji)),
+            ("Ruh hali", secili.ruh_hali(), ruh_rengi(secili.ruh_hali())),
+        ):
+            metin(ekran, yazilar["kucuk"], ad, (sol + 12, y))
+            cubuk(ekran, sol + 90, y + 6, PANEL_EN - 150, deger, renk, 8)
+            metin(ekran, yazilar["kucuk"], str(int(deger)), (sol + PANEL_EN - 44, y))
+            y += 21
+        y += 6
+        metin(ekran, yazilar["normal"], f"Özellik: {secili.ozellik[0]}", (sol + 12, y))
+        y += 21
+        for satir in sar(yazilar["kucuk"], secili.ozellik[1], PANEL_EN - 24):
+            metin(ekran, yazilar["kucuk"], satir, (sol + 12, y), SOLUK)
+            y += 18
+        y += 8
+        metin(ekran, yazilar["normal"], "Neden böyle hissediyor?", (sol + 12, y))
+        y += 22
+        dusunceler = sorted(secili.tum_dusunceler(), key=lambda d: d[1])
+        if not dusunceler:
+            metin(ekran, yazilar["kucuk"], "Aklında özel bir şey yok.", (sol + 12, y), SOLUK)
+            y += 18
+        for yazisi, etki in dusunceler:
+            metin(ekran, yazilar["kucuk"], f"{etki:+d}", (sol + 12, y), IYI if etki > 0 else KOTU)
+            metin(ekran, yazilar["kucuk"], yazisi, (sol + 48, y), YAZI, PANEL_EN - 58)
+            y += 18
+
+    y += 12
+    metin(ekran, yazilar["normal"], "Köyde olanlar", (sol + 12, y))
+    y += 22
+    sigan = max(0, (EKRAN_BOYUTU[1] - y - 6) // 18)
+    for satir in koy.olaylar[-sigan:] if sigan else []:
+        gun_saat, _, olan = satir.partition("  ")
+        metin(ekran, yazilar["kucuk"], f"{gun_saat.split()[-1]}  {olan}", (sol + 12, y), SOLUK, PANEL_EN - 20)
+        y += 18
+
+
+def sar(yazi, icerik, en):
+    satirlar, satir = [], ""
+    for kelime in icerik.split():
+        aday = f"{satir} {kelime}".strip()
+        if yazi.size(aday)[0] > en and satir:
+            satirlar.append(satir)
+            satir = kelime
+        else:
+            satir = aday
+    return satirlar + [satir]
+
+
+def ciz(ekran, yazilar, al, arka_plan, koy, zaman, etiketler_acik, secili, hiz, duraklatildi):
+    haritayi_ciz(ekran, yazilar, al, arka_plan, koy, zaman, etiketler_acik, secili)
+    pygame.draw.rect(ekran, PANEL_RENGI, (0, HARITA_BOY, HARITA_EN, ALT_SERIT))
+    durum = "DURAKLATILDI" if duraklatildi else f"Hız {hiz}x"
+    metin(ekran, yazilar["normal"], durum, (12, HARITA_BOY + 10), BASLIK)
+    metin(ekran, yazilar["kucuk"],
+          "Boşluk: duraklat   Yukarı/aşağı: hız   Y: kilere yemek   K: yemek bozulsun   E: yer adları   ESC: çık",
+          (150, HARITA_BOY + 11), SOLUK)
+    paneli_ciz(ekran, yazilar, koy, secili)
 
 
 def main():
+    numara = next((int(a) for a in sys.argv[1:] if a.isdigit()), None)
     pygame.init()
     ekran = pygame.display.set_mode(EKRAN_BOYUTU)
-    pygame.display.set_caption("Ajan Dünyası: Köy (görüntü denemesi)")
-    yazilar = (
-        pygame.font.SysFont("segoeui", 13, bold=True),
-        pygame.font.SysFont("segoeui", 15, bold=True),
-    )
+    pygame.display.set_caption("Ajan Dünyası: Köy")
+    yazilar = yazi_tipleri()
     al = karolari_yukle()
-    zemin, nesneler, kapali = harita.haritayi_kur()
+    zemin, nesneler, _ = harita.haritayi_kur()
     arka_plan = arka_plan_ciz(al, zemin, nesneler)
-    karakterler = karakterleri_olustur()
+    koy = hayat.Koy(numara)
+
+    KAYIT_KLASORU.mkdir(parents=True, exist_ok=True)
+    kayit = KAYIT_KLASORU / f"koy-{datetime.now():%Y-%m-%d-%H%M%S}.log"
+    yazilan = 0
 
     saat = pygame.time.Clock()
     calisiyor, duraklatildi, etiketler_acik, zaman = True, False, True, 0.0
+    secili, hiz_sirasi = None, 0
     while calisiyor:
-        sure = min(saat.tick(60) / 1000, 0.1)  # pencere sürüklenince karakter sıçramasın
+        sure = min(saat.tick(60) / 1000, 0.1)  # pencere sürüklenince oyun sıçramasın
         for olay in pygame.event.get():
             if olay.type == pygame.QUIT:
                 calisiyor = False
@@ -162,11 +279,29 @@ def main():
                     duraklatildi = not duraklatildi
                 elif olay.key == pygame.K_e:
                     etiketler_acik = not etiketler_acik
+                elif olay.key == pygame.K_UP:
+                    hiz_sirasi = min(len(HIZLAR) - 1, hiz_sirasi + 1)
+                elif olay.key == pygame.K_DOWN:
+                    hiz_sirasi = max(0, hiz_sirasi - 1)
+                elif olay.key == pygame.K_y:
+                    koy.yemek_gonder()
+                elif olay.key == pygame.K_k:
+                    koy.kileri_bosalt()
+                elif olay.key in (pygame.K_1, pygame.K_2, pygame.K_3):
+                    tiklanan = koy.koyluler[olay.key - pygame.K_1]
+                    secili = None if secili is tiklanan else tiklanan
+            elif olay.type == pygame.MOUSEBUTTONDOWN and olay.button == 1:
+                tiklanan = tiklanan_koylu(koy, olay.pos)
+                secili = None if tiklanan is secili else tiklanan
         if not duraklatildi:
             zaman += sure
-            for k in karakterler:
-                k.ilerle(sure, kapali)
-        ciz(ekran, yazilar, al, arka_plan, karakterler, zaman, etiketler_acik, duraklatildi)
+            koy.ilerlet(sure * HIZLAR[hiz_sirasi] / SAAT_SANIYE)
+        if len(koy.olaylar) > yazilan:
+            with open(kayit, "a", encoding="utf-8") as f:
+                f.writelines(satir + "\n" for satir in koy.olaylar[yazilan:])
+            yazilan = len(koy.olaylar)
+        ciz(ekran, yazilar, al, arka_plan, koy, zaman, etiketler_acik, secili,
+            HIZLAR[hiz_sirasi], duraklatildi)
         pygame.display.flip()
 
     pygame.quit()

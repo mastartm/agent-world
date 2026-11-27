@@ -1,0 +1,324 @@
+"""Köy hayatı kuralları: zaman, ihtiyaçlar, gün düzeni, düşünceler, ruh hali.
+
+pygame kullanmaz; ekransız çalıştırılıp ölçülebilir. Yapay zekâ henüz yok (K4).
+Zaman birimi oyun saatidir. Sayılar ilk seçimdir; oynayıp değiştirilebilir.
+"""
+
+import random
+from dataclasses import dataclass
+
+import koy_harita as harita
+
+YURUME_HIZI = 24.0  # kare / oyun saati
+EN_BUYUK_ADIM = 0.02  # saat; hızlandırınca kurallar atlanmasın
+
+# İhtiyaçlar (0-100)
+ACLIK_UYANIK, ACLIK_UYKUDA = 4.0, 2.0  # saatlik artış
+ENERJI_UYANIK, ENERJI_UYKUDA = 4.5, 12.0  # saatlik azalış / artış
+ACIKTI, COK_ACIKTI = 60, 85
+YORULDU, BITKIN = 30, 10
+YEMEK_DOYURUR = 55
+YEMEK_SURESI = 0.75
+OGUNLER = {"öğle yemeği": (12.0, 14.0), "akşam yemeği": (19.0, 21.0)}
+OGUN_ICIN_ACLIK = 30  # bundan tokken öğüne gitmez
+BEKLEYEMEZ_ACLIK = 75  # öğün saatini beklemez
+IS_SAATLERI = (7.0, 18.0)
+
+# Ruh hali
+TABAN_RUH = 50
+KEYIFSIZ = 30  # altındaysa işe gitmez
+
+# Kiler: handaki ortak yemek
+KILER_BASLANGIC = 6
+URUN_ARALIGI = 3.0  # bu kadar saat çalışan üretici kilere yemek getirir
+
+# Aynı yere gidenler üst üste durmasın
+ORTAK_DURAKLAR = {"Han": [(9, 4), (10, 4), (11, 4)], "Kuyu": [(12, 8), (11, 8), (9, 8)]}
+
+
+@dataclass
+class Dusunce:
+    metin: str
+    etki: int
+    biter: float  # bu oyun saatinde silinir
+
+
+class Koylu:
+    def __init__(self, sira, ad, sinif, karo, ev, is_yeri, is_adi, aksam_yeri, ozellik,
+                 yatis, kalkis, urun):
+        self.sira, self.ad, self.sinif, self.karo = sira, ad, sinif, karo
+        self.ev, self.is_yeri, self.is_adi, self.aksam_yeri = ev, is_yeri, is_adi, aksam_yeri
+        self.ozellik = ozellik
+        self.yatis, self.kalkis = yatis, kalkis  # günün saati; yatış 24 = gece yarısı
+        self.urun = urun  # (en az, en çok) porsiyon ya da None
+
+        self.aclik = 20.0
+        self.enerji = 90.0
+        self.dusunceler = {}  # anahtar -> Dusunce
+
+        self.kare = harita.YERLER[ev]  # yürürken bulunduğu son tam kare
+        self.yer = ev  # durduğu yerin adı; yoldayken None
+        self.hedef = None
+        self.yol = []
+        self.adim = 0.0  # self.kare ile yol[0] arası, 0-1
+        self.sola_bakiyor = False
+
+        self.durum = "boşta"  # ekranda yazan iş
+        self.uyuyor = False
+        self.yemek_kalan = 0.0
+        self.sofradakiler = set()
+        self.denenen_ogunler = set()  # (gün, öğün)
+        self.calisma = 0.0  # son üründen beri
+        self.bugun_calisti = 0.0
+        self.keyifsiz = False
+
+    def dusun(self, anahtar, metin, etki, simdi, sure):
+        """Aynı anahtar yenilenir; aynı düşünce üst üste birikmez."""
+        self.dusunceler[anahtar] = Dusunce(metin, etki, simdi + sure)
+
+    def ihtiyac_dusunceleri(self):
+        """Süresi olmayanlar: ihtiyaç sürdükçe vardır."""
+        sonuc = []
+        if self.aclik >= COK_ACIKTI:
+            sonuc.append(("Çok açım", -20))
+        elif self.aclik >= ACIKTI:
+            sonuc.append(("Karnım aç", -8))
+        if self.enerji <= BITKIN:
+            sonuc.append(("Bitkinim", -15))
+        elif self.enerji <= YORULDU:
+            sonuc.append(("Yorgunum", -6))
+        return sonuc
+
+    def tum_dusunceler(self):
+        return self.ihtiyac_dusunceleri() + [(d.metin, d.etki) for d in self.dusunceler.values()]
+
+    def ruh_hali(self):
+        return max(0, min(100, TABAN_RUH + sum(etki for _, etki in self.tum_dusunceler())))
+
+
+def koyluleri_olustur():
+    return [
+        Koylu(0, "Ali", "Savaşçı", 96, "Savaşçının evi", "Mağara", "mağara nöbeti", "Savaşçının evi",
+              ("Yalnız kurt", "Sakin ve yalnız yemek ona iyi gelir; kalabalık sofra az sevindirir."),
+              22.0, 6.0, None),
+        Koylu(1, "Ayşe", "Şifacı", 99, "Şifacının evi", "Tarla", "tarlada şifalı ot ve sebze", "Han",
+              ("Sıcakkanlı", "Birlikte yemek onu çok sevindirir; yalnız yemek üzer."),
+              22.0, 7.0, (0, 2)),
+        Koylu(2, "Can", "Avcı", 112, "Avcının kulübesi", "Orman", "ormanda av", "Kuyu",
+              ("Gece kuşu", "Geç yatar, geç kalkar."),
+              24.0, 8.0, (0, 2)),
+    ]
+
+
+class Koy:
+    def __init__(self, tohum=None):
+        self.rasgele = random.Random(tohum)
+        _, _, self.kapali = harita.haritayi_kur()
+        self.koyluler = koyluleri_olustur()
+        self.zaman = 8.0  # oyun başından beri saat; 0 = 1. günün gece yarısı
+        self.kiler = KILER_BASLANGIC
+        self.olaylar = []
+
+    # --- zaman ---
+
+    @property
+    def gun(self):
+        return int(self.zaman // 24) + 1
+
+    @property
+    def saat(self):
+        return self.zaman % 24
+
+    def saat_yazisi(self):
+        dakika = int(self.saat * 60)
+        return f"{self.gun}. gün {dakika // 60:02d}:{dakika % 60:02d}"
+
+    def olay(self, metin):
+        self.olaylar.append(f"{self.saat_yazisi()}  {metin}")
+
+    def ilerlet(self, sure):
+        while sure > 1e-9:
+            dt = min(sure, EN_BUYUK_ADIM)
+            sure -= dt
+            self.zaman += dt
+            for k in self.koyluler:
+                self._koylu_adimi(k, dt)
+
+    # --- tanrı modu ---
+
+    def yemek_gonder(self, miktar=3):
+        self.kiler += miktar
+        self.olay(f"TANRI MODU: kilere {miktar} porsiyon geldi.")
+
+    def kileri_bosalt(self):
+        self.kiler = 0
+        self.olay("TANRI MODU: kilerdeki yemek bozuldu.")
+
+    # --- bir köylünün küçük zaman adımı ---
+
+    def _koylu_adimi(self, k, dt):
+        for anahtar in [a for a, d in k.dusunceler.items() if d.biter <= self.zaman]:
+            del k.dusunceler[anahtar]
+        k.aclik = min(100.0, k.aclik + dt * (ACLIK_UYKUDA if k.uyuyor else ACLIK_UYANIK))
+        if k.uyuyor:
+            k.enerji = min(100.0, k.enerji + dt * ENERJI_UYKUDA)
+            self._uyanma(k)
+            return
+        k.enerji = max(0.0, k.enerji - dt * ENERJI_UYANIK)
+        if k.enerji <= 0:
+            self._sizma(k)
+        elif k.yemek_kalan > 0:
+            self._yemek_yeme(k, dt)
+        else:
+            self._karar_ve_hareket(k, dt)
+
+    def _uyku_vakti(self, k):
+        saat = self.saat
+        yatis = k.yatis % 24
+        if yatis < k.kalkis:  # gece yarısı ya da sonrası yatar
+            return yatis <= saat < k.kalkis
+        return saat >= yatis or saat < k.kalkis
+
+    def _uyanma(self, k):
+        if self._uyku_vakti(k) or k.enerji < 55:
+            return
+        k.uyuyor = False
+        k.bugun_calisti = 0.0
+        if k.enerji >= 90:
+            k.dusun("uyku", "İyi uyudum", 6, self.zaman, 10)
+        else:
+            k.dusun("uyku", "Uykumu alamadım", -8, self.zaman, 8)
+        self.olay(f"{k.ad} uyandı.")
+
+    def _sizma(self, k):
+        k.uyuyor, k.durum = True, "yerde sızdı"
+        k.yol, k.adim, k.hedef, k.yemek_kalan = [], 0.0, None, 0.0
+        k.dusun("sizma", "Yorgunluktan yerde sızdım", -12, self.zaman, 14)
+        self.olay(f"{k.ad} yorgunluktan olduğu yerde sızdı.")
+
+    def _siradaki_is(self, k):
+        """Öncelik sırasıyla: (gidilecek yer, niyet)."""
+        if k.aclik >= BEKLEYEMEZ_ACLIK and self.kiler > 0 and k.enerji > 5:
+            return "Han", "yemek"
+        if k.enerji <= BITKIN + 5 or self._uyku_vakti(k):
+            return k.ev, "uyku"
+        for ad, (bas, son) in OGUNLER.items():
+            if bas <= self.saat < son and (self.gun, ad) not in k.denenen_ogunler \
+                    and k.aclik >= OGUN_ICIN_ACLIK:
+                return "Han", ad
+        if IS_SAATLERI[0] <= self.saat < IS_SAATLERI[1]:
+            if k.keyifsiz:
+                return "Kuyu", "somurtma"
+            return k.is_yeri, "is"
+        return k.aksam_yeri, "dinlenme"
+
+    def _ruh_denetimi(self, k):
+        ruh = k.ruh_hali()
+        if not k.keyifsiz and ruh < KEYIFSIZ:
+            k.keyifsiz = True
+            self.olay(f"{k.ad} çok keyifsiz (ruh hali {ruh}); işi bıraktı.")
+        elif k.keyifsiz and ruh >= KEYIFSIZ + 10:
+            k.keyifsiz = False
+            self.olay(f"{k.ad} toparlandı.")
+
+    def _durak(self, k, yer):
+        return ORTAK_DURAKLAR[yer][k.sira] if yer in ORTAK_DURAKLAR else harita.YERLER[yer]
+
+    def _karar_ve_hareket(self, k, dt):
+        self._ruh_denetimi(k)
+        yer, niyet = self._siradaki_is(k)
+        # yürürken yön yalnızca tam karedeyken değişir
+        if yer != (k.hedef or k.yer) and k.adim == 0:
+            k.hedef, k.yer = yer, None
+            k.yol = harita.yol_bul(k.kare, self._durak(k, yer), self.kapali)
+        if k.hedef is not None:
+            k.durum = f"{k.hedef} yolunda"
+            self._yuru(k, dt)
+            return
+        if niyet == "uyku":
+            k.uyuyor, k.durum = True, "uyuyor"
+            if k.bugun_calisti >= 5:
+                k.dusun("is", "Bugün iyi iş çıkardım", 5, self.zaman, 14)
+            self.olay(f"{k.ad} yattı.")
+        elif niyet == "yemek" or niyet in OGUNLER:
+            self._sofraya_otur(k, niyet)
+        elif niyet == "is":
+            k.durum = k.is_adi
+            self._calis(k, dt)
+        elif niyet == "somurtma":
+            k.durum = "kuyu başında somurtuyor"
+        else:
+            k.durum = "dinleniyor"
+            self._aksam_sohbeti(k)
+
+    def _yuru(self, k, dt):
+        if k.yol:
+            if k.yol[0][0] != k.kare[0]:
+                k.sola_bakiyor = k.yol[0][0] < k.kare[0]
+            k.adim += dt * YURUME_HIZI
+            if k.adim >= 1:
+                k.kare = k.yol.pop(0)
+                k.adim = 0.0  # her karede durup yönü yeniden düşünebilsin
+        if not k.yol:
+            k.yer, k.hedef = k.hedef, None
+
+    def _calis(self, k, dt):
+        k.bugun_calisti += dt
+        if k.urun is None:
+            return
+        k.calisma += dt
+        if k.calisma >= URUN_ARALIGI:
+            k.calisma -= URUN_ARALIGI
+            miktar = self.rasgele.randint(*k.urun)
+            if miktar:
+                self.kiler += miktar
+                self.olay(f"{k.ad} kilere {miktar} porsiyon getirdi.")
+                k.dusun("urun", "Kilere yemek getirdim", 4, self.zaman, 6)
+            else:
+                self.olay(f"{k.ad} bu sefer eli boş.")
+                k.dusun("urun", "Emeğim boşa gitti", -4, self.zaman, 5)
+
+    def _sofraya_otur(self, k, niyet):
+        if niyet in OGUNLER:
+            k.denenen_ogunler.add((self.gun, niyet))
+        if self.kiler <= 0:
+            k.dusun("kiler", "Handa yemek yoktu", -12, self.zaman, 8)
+            self.olay(f"{k.ad} handa yemek bulamadı.")
+            return
+        self.kiler -= 1
+        k.yemek_kalan, k.durum, k.sofradakiler = YEMEK_SURESI, "handa yemek yiyor", set()
+        for diger in self.koyluler:
+            if diger is not k and diger.yemek_kalan > 0:
+                k.sofradakiler.add(diger.ad)
+                diger.sofradakiler.add(k.ad)
+
+    def _yemek_yeme(self, k, dt):
+        k.yemek_kalan -= dt
+        if k.yemek_kalan > 0:
+            return
+        k.yemek_kalan = 0.0
+        k.aclik = max(0.0, k.aclik - YEMEK_DOYURUR)
+        k.dusunceler.pop("kiler", None)
+        k.dusun("yemek", "Sıcak bir yemek yedim", 6, self.zaman, 6)
+        k.dusunceler.pop("sofra", None)
+        kimle = ", ".join(sorted(k.sofradakiler))
+        ozellik = k.ozellik[0]
+        if kimle:
+            etki = {"Sıcakkanlı": 10, "Yalnız kurt": 2}.get(ozellik, 5)
+            k.dusun("sofra", f"{kimle} ile aynı sofradaydım", etki, self.zaman, 9)
+            self.olay(f"{k.ad} yemek yedi (sofrada: {kimle}).")
+        else:
+            if ozellik == "Sıcakkanlı":
+                k.dusun("sofra", "Tek başıma yemek yedim", -7, self.zaman, 7)
+            elif ozellik == "Yalnız kurt":
+                k.dusun("sofra", "Kafa dinleyerek yemek yedim", 6, self.zaman, 7)
+            self.olay(f"{k.ad} tek başına yemek yedi.")
+
+    def _aksam_sohbeti(self, k):
+        if k.yer not in ORTAK_DURAKLAR:
+            return
+        yanindakiler = [d.ad for d in self.koyluler
+                        if d is not k and not d.uyuyor and d.yer == k.yer]
+        if yanindakiler and "aksam" not in k.dusunceler:
+            etki = 2 if k.ozellik[0] == "Yalnız kurt" else 5
+            k.dusun("aksam", f"Akşam {', '.join(yanindakiler)} ile vakit geçirdim", etki, self.zaman, 8)
