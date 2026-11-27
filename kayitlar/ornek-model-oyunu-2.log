@@ -1,0 +1,65 @@
+[tur    0] Ali düşünüyor [git]: Açlık seviyemin yüksek olsa da şimdi kimseyi görmeden veya dışarı çıkarken konuşmak bana güvenli değil. Yemekhane'ye gitmek riskli, önce koridordan geçip nereye baktığını ve kimsenin olup olmadığını gözlemleyeyim.
+[tur    0] Ayşe düşünüyor [git]: Henüz yerim yok ama açlığım az, koridora geçip insanları beklemek iyi olur.
+[tur    0] Can düşünüyor [git]: Yalnızım, Avlu'da ve yemek yok. Açlık seviyem 35. Tüm odaları incelemek istiyorum; belki birinde yiyecek bulunur veya başkasıyla karşılaşırım.
+[tur    3] Can düşünüyor [git]: Ayşe'nin kime ait olduğunu ve buranın neden bu kadar sessiz olabileceğini merak ediyorum; odaya girmeliyim.
+[tur    4] Ayşe düşünüyor [konus]: Ali ve Can'ın yanına geçip durumlarını kontrol etmeliyim, henüz yemek yemedik ama açlığım da çok yüksek değil, belki aramızda paylaşılacak bir şey mi var diye sormak lazım.
+[tur    4] Ayşe (Ali, Can): Arkadaşlar merhaba, benim açlığım biraz arttı, sizi rahatsız etmemek için soruyorum ama aranızda yemek payı var mı ya da gidebileceğimiz bir yer bulabilir miyiz?
+[tur    4] Can düşünüyor [konus]: Depo'da ne varsa bilmek istiyorum, Ayşe'nin dediğini de hemen Ali'ye ileteyim.
+[tur    4] Can (Ali, Ayşe): Merhaba! Depo'yumun çok merak ettiğim; kimler var orada? Ayrıca Ayşe'nin açlık sorunu var, bunu Ali'ye de haber ver.
+[tur    5] Ali düşünüyor [bekle]: Koridorda kaldım, Ayşe ve Can var. Depo'da kimin olduğu bilmiyorum ama canları sınavda kalmasın diye onlara karşı nazik kalmalıyım; ancak şu anda açlığım 25'te sabit bir durumdayım ve hareket etmeden önce ortamı dinlemek daha iyi.
+[tur    5] Ayşe düşünüyor [git]: Depo'da yemek olup olmadığını görmeliyim; Can'ın dediğine göre Ali orayı biliyor olabilir, yemeğe ihtiyacım var.
+[tur   13] Ali düşünüyor [git]: Açlığım 33. Depoda belki başka yiyecek veya durum hakkında bilgi olabilir, keşfetmek için oraya gitmeliyim.
+[tur   18] Can düşünüyor [git]: Her odada ne olduğunu bilmek amaçla, yatakhane tek başıma kalmak istemiyorum. En çok merak ettiğim depo, koridorun diğer tarafı veya yemekhaneye varma ihtimali var. Açlığım 53'te, yemekhane gitmek için iyi bir motivasyon ama önceliğim gizemi çözmek.
+[tur   20] Ayşe düşünüyor [git]: Yemekhane'ye giderek yenen herkesi doyurmaya çalışmalıyım.
+[tur   21] Ali düşünüyor [al]: Depo'daki 2 porsiyon yemeği alıp açlığımı azaltmalıyım, koridora çıkıp diğer odaları keşfetmek ve daha güvenli bir yer bulmak için hareket etmeliyim.
+[tur   21] Ali Depo içinden 1 porsiyon aldı.
+[tur   22] Ali düşünüyor [al]: Geri kalan tek yiyeğim var ve çok açım. Ayşe'den yedirmeye çalışacağım ama şu anki açlık seviyem (42) ver yapmam için yeterli değil; önce depodaki son porsiyonu almam lazım ki en azından bir kere doyayım.
+[tur   22] Ali Depo içinden 1 porsiyon aldı.
+[tur   23] Ali düşünüyor [git]: Ayşe'nin açlığını duydum ama ona güvenim yok. Üstümde iki porsiyon var, onları depoya bırakmak veya yatakhane gibi başka bir odaya almak için gitmeliyim. Can'ın dediğiyle depoda kalmak riskli, kimse yemek vermiyor.
+[tur   23] Can düşünüyor [git]: Depo'daki sırrı çözmek için oraya gitmeliyim; koridoru terk etmem lazım.
+[tur   24] Ali düşünüyor [git]: Açlık seviyem hala yönetilebilir, üzerimde iki porsiyon var. Can'ın deposu merak ettikğini duyduum; orada belki daha az kalabalık vardır veya gıda bulma şansı. Güvenim olmadığı için konuşmak yerine doğrudan hareket etmek daha güvenli.
+[tur   24] Ayşe düşünüyor [konus]: Can depoda yemek olup olmadığını ve başkalarını görmemi istiyor, ben de biraz açım; onları oraya götüremiyorum ama konuşarak bilgilendirmem gerekiyor.
+[tur   24] Ayşe (Can): Merhaba Can! Depo'yumun kimlerle paylaşıldığına gerçekten merak ediyorum. Benim için de depoda yemek bulursan çok sevinirim.
+[tur   24] Can düşünüyor [git]: Depo'nun içinde kimler var bilmek benim en büyük merakım. Ayşe depoda yemek bulmamı istiyor, bunu yaparken de içeri girmem gerek; sır tutma konumu riskli ama merak edip gitmeliyim.
+[tur   26] Can düşünüyor [git]: Depoda Ali'yim ve şu an yalnızım; merakımı bastırmıyorum. Açlığım artıyor, Yatakhane'de insan olup yemek bulmak için oraya gitmeliyim.
+[tur   27] Ali düşünüyor [bekle]: Görevlilerim, depoda kimse yok. Açlığım 47, iki porsiyon yedim deyim var, bu bana güvenli bölge veriyor. Ayşe ve Can'ın haberine gerek yok; onlara güvenmem için yeterli kanıt yok. Hiç kimsenin sesi gelmiyor, belki koridorda beklemek daha iyi. Gitme riski değil mi? Bekleyeyim.
+[tur   28] Ayşe düşünüyor [konus]: Can'ın Depo'daki yemek konusunda şımarttığını duyunca hemen yanıt vermek ve varsa yardım isteği belirtmek istiyorum.
+[tur   28] Ayşe (Can): "Tabii ki Can, memnun olurum! Yemek bulma derdi için çok teşekkür ederim, senin de yardımı harika olur."
+[tur   28] Can düşünüyor [git]: Depo'yumun merak ettim, Ayşe'ye orayı sordurdum. Gideyim de bakalım kim var içinde.
+[tur   30] Ali düşünüyor [git]: Açlığım %50, elimde iki porsiyon var. Depo'da tek başımdayım, yemek yemeliyim ki sinirlenme moduna girmesim için. Avlu'ya gitmek iyi bir fikir olabilir, orada daha fazla seçenek veya yardım bulabilirim.
+[tur   30] Can düşünüyor [git]: Koridor'a geçeyim, Ayşe'nin bahsettiği depodaki durumu görmem lazım ve yola düşen birinden yemek porsiyonu bulup saklaması için onu hareket ettireyim.
+[tur   32] Ayşe düşünüyor [konus]: Açlığım devam ediyor, Depo'da yemek bulmak için Can'ın yolunu göstermesini rica etmeliyim.
+[tur   32] Ayşe (Can): Merhaba Can, Depo'nun yerini bana söyler misin? Orada bulabileceğim bir şey olursa çok sevinirim.
+[tur   32] Can düşünüyor [git]: Depo'daki herkesi bilmek için oraya gitmeliyim, Ayşe'nin de açlığına dikkat etmem gerekiyor.
+[tur   33] Ali düşünüyor [git]: Depo'yı görmek istiyorum ve Can'a haber verdim, belki yemek bulurum.
+[tur   36] Ali düşünüyor [git]: Depoda Can var ama ondan yemek alamam, üzerimdeki yemeyi koruyup Yatakhane'ye giderek açlıkımı azaltmalıyım.
+[tur   36] Can düşünüyor [git]: Depo'da Ali var ama yemek yok. Merakımı gidermek için koridora çıkıp diğer odalara bakmalıyım.
+[tur   40] Yemekhane'ye 2 porsiyon yemek geldi.
+[tur   42] Ayşe düşünüyor [al]: Yemekhanede yemek var ve açlığım yüksek. Kapalı bir yerde kalmak ve başkalarıyla paylaşma ihtiyacı olan sıcak mizaçlı biri olarak, kendim için alıp yemekte olan tek porsiyonu alayım ki daha sonra yorulmadan diğerleriyle konuşabileyim. Hedefim yemekhane olduğu için hareket etmeye gerek yok.
+[tur   42] Ayşe Yemekhane içinden 1 porsiyon aldı.
+[tur   43] Ayşe düşünüyor [ye]: Açlığım 53, üstümde bir porsiyon var ama burada 4 tane daha yemek bekliyor. Kimsenin aç kalmaması için önce bu yemeyi ye ve sonra depodan yardım isteyeceğim; hayır diyemeyeceğim ben de, herkesin doyurmayı hak ettiğine inanıyorum.
+[tur   43] Ayşe yemek yedi.
+[tur   44] Ayşe düşünüyor [bekle]: Açlığım 14 seviyesinde, Depo'da yemek olduğunu biliyorum ancak kimin orada olduğunu bilmiyorum. Kimsesi yokken depoya gitmek riskli olabilir, öncelikle mevcut mekanda bekleyip birileri gelmesini veya durumu değerlendirip sonra harekete geçmek daha mantıklı.
+[tur   46] Ali düşünüyor [git]: Depoda yiyecek yoksa, Yemekhane'deki az miktardaki payımı almak için hareket etmeliyim; açlığım 66 ve sınıra yaklaşıyorum.
+[tur   46] Can düşünüyor [git]: Depo'nun kimlerin olduğu gizemini çözmek için gitmeliyim, ama yolda karşılarsam açlığımı paylaşmak zorunda kalacağım.
+[tur   49] Ayşe düşünüyor [al]: Yemekhanede 4 porsiyon var, açlığım 19. Kapalı bir yerdeyim ve kimsenin aç kalmasını istemiyoruz; bu yüzden hemen yemeği alıp depoda saklamak en mantıklı hareket olacak.
+[tur   49] Ayşe Yemekhane içinden 1 porsiyon aldı.
+[tur   50] Ayşe düşünüyor [ye]: Yemekhanede 3 porsiyon var, üzerimde sadece 1 tane. Açlığım 20, güvenliğim için hemen bu yemeği yersem açlık düşer ve daha rahat hareket edebilirim.
+[tur   50] Ayşe yemek yedi.
+[tur   51] Ali düşünüyor [ye]: Açlığım yükseliyor ve sinirlenmek üzeredir. Ayşe'ye yardım etmek veya depoyu kontrol etmek istemezdim; güvenimi korumak için yalnızca kendi rasyonel sınırlarımı tanımlamalıyım. Buradaki mevcut yemeği tüketmek, açlığı düşürmem ve diğerleri üzerinde bağımlılık hissi uyandırmadan kendimi korumama olanak sağlayacaktır.
+[tur   51] Ali yemek yedi.
+[tur   51] Ayşe düşünüyor [git]: Ali ile birlikte depoya gidip açlık sorunun çözmem için fırsat arıyorum.
+[tur   52] Ali düşünüyor [ye]: Daha çok yemekteyim, buradan çıkmayayım. Ayşe'yi görmedim, sadece yiyip açlığımı düşürmeliyim.
+[tur   52] Ali yemek yedi.
+[tur   53] Ali düşünüyor [konus]: Depo'yı merak ediyorum ama önce Ayşe'nin açlığını kontrol etmeliyim. Odaya gireyim, gerekirse onunla konuşup sonra depoya geçebilirim.
+[tur   53] Ali (Ayşe): Ayşe kardeşim, sen yemeğini ye derken ben de Depo'yu aradım; orada kimler var mı bilmedik. Sen toparlanıp yemek yerken bana o bilgiyi verirsin mi?
+[tur   53] Ayşe düşünüyor [konus]: Ali depoyu arıyor ve yemeği yenmemi bekliyor; sıcak olduğum için bilgisi verip onun işine de yardım etmeliyim.
+[tur   53] Ayşe (Ali): Ali, ben yemeğimi bitiririm tabii ki. Depo'da kimler olduğunu hemen söylerim, sen bir şey yapmadan beklemesin, ne buldugunu sana anlatayım.
+[tur   54] Ali düşünüyor [git]: Depo'nun içindekileri görmek isterim ama Ayşe'ye güvenemiyorum; açlığımdan dolayı sabrım az, o bilgiyi alana kadar yemeğimi yerken koridordaki çıkışa doğru yavaşça ilerleyerek hem yer değiştirip hem de onun sözlerini bekleyeceğim.
+[tur   56] Can düşünüyor [git]: Depoda kimse yoktu ve açlığım çok yüksek (91). Yemekhane'de yemek bulmam gerekiyor, çünkü bir sonraki adımda yemeğe ihtiyacım var. Merakımı gidermek için gitmeliyim.
+[tur   61] Can düşünüyor [git]: Depo'yu merak ediyorum, Ali'yi de oraya götürüp ne var diye bakmalıyım; hem Ayşe için yemek arayışı var hem de gizemi çözmek isterim.
+[tur   62] Ali düşünüyor [bekle]: Güvenemediğim Can'la konuşmak istemiyorum, Ayşe'nin yemeğini bitirmesi ve Depo'dakileri söylemesi için bekliyorum.
+[tur   65] Can açlıktan bayıldı.
+[tur   66] Ali düşünüyor [bekle]: Ayşe'ye Depo bilgisi verdim, şimdi açlığımdan dolayı sinirli olmamayı göze alıp bekleyeyim; güvenmem gereken kimse yok.
+[tur   66] Ayşe düşünüyor [bekle]: Ali'nin yanındayım, açlığım 16 olduğu için hala yemek ihtiyacım var. Kapalı bir yerdeyiz ve Depo'da kimlerin olup olmadığından haberdar değilim, acaba içeride yiyecek bir şeyler mi var? Onu araştırmak ya da Ali ile konuşmak yerine biraz bekleyip durumu gözlemlemek en iyisi.
+[tur   69] Ali düşünüyor [git]: Açlığım 17'ye ulaştı ve depodan bilgi almak için Ayşe'yi beklemek yerine, kendi açlık sınırlarımı zorlamadan güvenli bir yere çekilip beslenme ihtiyacımı acilen karşılamalıyım. Depo'nun kimin olduğu bende önemli değil; en başta hayatta kalmam gerekiyor.

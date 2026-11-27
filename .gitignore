@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+
+# gizli degerler
+.env
+.env.*
+
+# oyun kayitlari yerelde kalir; yalnizca ornekler repoda
+kayitlar/*
+!kayitlar/ornek-*.log
