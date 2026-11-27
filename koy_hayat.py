@@ -7,7 +7,9 @@ Zaman birimi oyun saatidir. Sayılar ilk seçimdir; oynayıp değiştirilebilir.
 import random
 from dataclasses import dataclass
 
+import koy_gorev
 import koy_harita as harita
+import koy_savas
 
 YURUME_HIZI = 24.0  # kare / oyun saati
 EN_BUYUK_ADIM = 0.02  # saat; hızlandırınca kurallar atlanmasın
@@ -29,11 +31,13 @@ TABAN_RUH = 50
 KEYIFSIZ = 30  # altındaysa işe gitmez
 
 # Kiler: handaki ortak yemek
-KILER_BASLANGIC = 6
-URUN_ARALIGI = 3.0  # bu kadar saat çalışan üretici kilere yemek getirir
+KILER_BASLANGIC = 12
+URUN_ARALIGI = 2.4  # bu kadar saat çalışan üretici kilere yemek getirir
 
-# Aynı yere gidenler üst üste durmasın
-ORTAK_DURAKLAR = {"Han": [(9, 4), (10, 4), (11, 4)], "Kuyu": [(12, 8), (11, 8), (9, 8)]}
+# Yara: can bu oranın altındaysa işe gitmez, evinde yatar
+AGIR_YARA, HAFIF_YARA = 0.4, 0.75
+CAN_YENILEME = {"uyku": 1.5, "yatak": 1.2, "ayakta": 0.5}  # saatlik
+SOHBET_YERLERI = ("Han", "Kuyu")
 
 
 @dataclass
@@ -51,6 +55,10 @@ class Koylu:
         self.ozellik = ozellik
         self.yatis, self.kalkis = yatis, kalkis  # günün saati; yatış 24 = gece yarısı
         self.urun = urun  # (en az, en çok) porsiyon ya da None
+
+        self.azami_can = koy_savas.SINIFLAR[sinif][0]
+        self.can = float(self.azami_can)
+        self.savasta = False
 
         self.aclik = 20.0
         self.enerji = 90.0
@@ -79,6 +87,10 @@ class Koylu:
     def ihtiyac_dusunceleri(self):
         """Süresi olmayanlar: ihtiyaç sürdükçe vardır."""
         sonuc = []
+        if self.can < AGIR_YARA * self.azami_can:
+            sonuc.append(("Ağır yaralıyım", -12))
+        elif self.can < HAFIF_YARA * self.azami_can:
+            sonuc.append(("Yaralarım sızlıyor", -5))
         if self.aclik >= COK_ACIKTI:
             sonuc.append(("Çok açım", -20))
         elif self.aclik >= ACIKTI:
@@ -97,18 +109,23 @@ class Koylu:
 
 
 def koyluleri_olustur():
-    return [
-        Koylu(0, "Ali", "Savaşçı", 96, "Savaşçının evi", "Mağara", "mağara nöbeti", "Savaşçının evi",
-              ("Yalnız kurt", "Sakin ve yalnız yemek ona iyi gelir; kalabalık sofra az sevindirir."),
-              22.0, 6.0, None),
-        Koylu(1, "Ayşe", "Şifacı", 99, "Şifacının evi", "Tarla", "tarlada şifalı ot ve sebze", "Han",
-              ("Sıcakkanlı", "Birlikte yemek onu çok sevindirir; yalnız yemek üzer."),
-              22.0, 7.0, (0, 2)),
-        Koylu(2, "Can", "Avcı", 112, "Avcının kulübesi", "Orman", "ormanda av", "Kuyu",
-              ("Gece kuşu", "Geç yatar, geç kalkar."),
-              24.0, 8.0, (0, 2)),
+    yalniz = ("Yalnız kurt", "Sakin ve yalnız yemek ona iyi gelir; kalabalık sofra az sevindirir.")
+    sicak = ("Sıcakkanlı", "Birlikte yemek onu çok sevindirir; yalnız yemek üzer.")
+    kus = ("Gece kuşu", "Geç yatar, geç kalkar.")
+    bilgin = ("Temkinli bilgin", "Tehlikeye zor atılır; savaşta erken kaçabilir.")
+    kara = ("Gözü kara", "Göreve hep gelmek ister, savaştan kaçmaz; dışarıda bırakılırsa kırılır.")
+    erkenci = ("Erkenci", "Erken yatar, gün doğmadan kalkar.")
+    # sıra, ad, sınıf, karo, ev, iş yeri, işin adı, akşam yeri, özellik, yatış, kalkış, ürün
+    tablo = [
+        ("Ali", "Savaşçı", 96, "Savaşçının evi", "Mağara", "mağara nöbeti", "Savaşçının evi", yalniz, 22, 6, None),
+        ("Ayşe", "Şifacı", 99, "Şifacının evi", "Tarla", "tarlada şifalı ot ve sebze", "Han", sicak, 22, 7, (0, 3)),
+        ("Can", "Avcı", 112, "Avcının kulübesi", "Orman", "ormanda av", "Kuyu", kus, 24, 8, (0, 3)),
+        ("Kerem", "Büyücü", 84, "Büyücünün evi", "Büyücünün evi", "kitaplarını okuyor", "Büyücünün evi", bilgin, 23, 8, None),
+        ("Baran", "Baltacı", 87, "Baltacının evi", "Demirci", "demircide balta biliyor", "Han", kara, 22, 7, None),
+        ("Zeynep", "Otacı", 100, "Otacının evi", "Tarla", "tarlada ekim biçim", "Kuyu", erkenci, 21, 5, (0, 3)),
     ]
-
+    return [Koylu(sira, *satir[:8], float(satir[8]), float(satir[9]), satir[10])
+            for sira, satir in enumerate(tablo)]
 
 class Koy:
     def __init__(self, tohum=None):
@@ -118,6 +135,7 @@ class Koy:
         self.zaman = 8.0  # oyun başından beri saat; 0 = 1. günün gece yarısı
         self.kiler = KILER_BASLANGIC
         self.olaylar = []
+        self.gorevler = koy_gorev.GorevYoneticisi(self)
 
     # --- zaman ---
 
@@ -143,6 +161,7 @@ class Koy:
             self.zaman += dt
             for k in self.koyluler:
                 self._koylu_adimi(k, dt)
+            self.gorevler.adim(dt)
 
     # --- tanrı modu ---
 
@@ -160,6 +179,11 @@ class Koy:
         for anahtar in [a for a, d in k.dusunceler.items() if d.biter <= self.zaman]:
             del k.dusunceler[anahtar]
         k.aclik = min(100.0, k.aclik + dt * (ACLIK_UYKUDA if k.uyuyor else ACLIK_UYANIK))
+        if k.savasta:  # savaşı görev yöneticisi oynatır
+            k.enerji = max(1.0, k.enerji - dt * ENERJI_UYANIK)
+            return
+        hal = "uyku" if k.uyuyor else "yatak" if k.durum == "yaralı, evde yatıyor" else "ayakta"
+        k.can = min(float(k.azami_can), k.can + dt * CAN_YENILEME[hal])
         if k.uyuyor:
             k.enerji = min(100.0, k.enerji + dt * ENERJI_UYKUDA)
             self._uyanma(k)
@@ -200,12 +224,16 @@ class Koy:
         """Öncelik sırasıyla: (gidilecek yer, niyet)."""
         if k.aclik >= BEKLEYEMEZ_ACLIK and self.kiler > 0 and k.enerji > 5:
             return "Han", "yemek"
+        if self.gorevler.gorevde_mi(k) and k.enerji > 5:
+            return "Mağara", "gorev"
         if k.enerji <= BITKIN + 5 or self._uyku_vakti(k):
             return k.ev, "uyku"
         for ad, (bas, son) in OGUNLER.items():
             if bas <= self.saat < son and (self.gun, ad) not in k.denenen_ogunler \
                     and k.aclik >= OGUN_ICIN_ACLIK:
                 return "Han", ad
+        if k.can < AGIR_YARA * k.azami_can:
+            return k.ev, "iyilesme"
         if IS_SAATLERI[0] <= self.saat < IS_SAATLERI[1]:
             if k.keyifsiz:
                 return "Kuyu", "somurtma"
@@ -222,13 +250,15 @@ class Koy:
             self.olay(f"{k.ad} toparlandı.")
 
     def _durak(self, k, yer):
-        return ORTAK_DURAKLAR[yer][k.sira] if yer in ORTAK_DURAKLAR else harita.YERLER[yer]
+        duraklar = harita.ORTAK_DURAKLAR.get(yer)
+        return duraklar[k.sira] if duraklar else harita.YERLER[yer]
 
     def _karar_ve_hareket(self, k, dt):
         self._ruh_denetimi(k)
         yer, niyet = self._siradaki_is(k)
         # yürürken yön yalnızca tam karedeyken değişir
-        if yer != (k.hedef or k.yer) and k.adim == 0:
+        if k.adim == 0 and (yer != (k.hedef or k.yer)
+                            or (k.hedef is None and k.kare != self._durak(k, yer))):
             k.hedef, k.yer = yer, None
             k.yol = harita.yol_bul(k.kare, self._durak(k, yer), self.kapali)
         if k.hedef is not None:
@@ -242,6 +272,10 @@ class Koy:
             self.olay(f"{k.ad} yattı.")
         elif niyet == "yemek" or niyet in OGUNLER:
             self._sofraya_otur(k, niyet)
+        elif niyet == "gorev":
+            k.durum = "mağara önünde bekliyor"
+        elif niyet == "iyilesme":
+            k.durum = "yaralı, evde yatıyor"
         elif niyet == "is":
             k.durum = k.is_adi
             self._calis(k, dt)
@@ -315,7 +349,7 @@ class Koy:
             self.olay(f"{k.ad} tek başına yemek yedi.")
 
     def _aksam_sohbeti(self, k):
-        if k.yer not in ORTAK_DURAKLAR:
+        if k.yer not in SOHBET_YERLERI:
             return
         yanindakiler = [d.ad for d in self.koyluler
                         if d is not k and not d.uyuyor and d.yer == k.yer]

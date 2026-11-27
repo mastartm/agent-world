@@ -1,6 +1,6 @@
 # Ajan Dünyası
 
-## Yeni: köy (K2, köy hayatı)
+## Yeni: köy (K3, birinci parça: görev ve savaş)
 
 ```powershell
 .\.venv\Scripts\python.exe koy.py
@@ -8,23 +8,28 @@
 
 Yapay zekâ henüz yok (K4); davranışın tamamı kural.
 
-- **İhtiyaçlar:** açlık ve enerji. Enerjisi biten olduğu yerde sızar.
-- **Gün:** 07-18 iş, 12-14 ve 19-21 handa yemek, akşam dinlenme, gece uyku. 1x hızda bir oyun saati 8 saniye.
-- **Kiler:** handaki ortak yemek. Ayşe ve Can 3 saatlik işte 0-2 porsiyon getirir. Ali nöbet tutar, yemek getirmez.
+- **6 köylü:** Ali (Savaşçı), Ayşe (Şifacı), Can (Avcı), Kerem (Büyücü), Baran (Baltacı), Zeynep (Otacı).
+- **İhtiyaçlar:** açlık, enerji, can. Enerjisi biten olduğu yerde sızar.
+- **Gün:** iş, 12-14 ve 19-21 handa yemek, akşam dinlenme, gece uyku. 1x hızda bir oyun saati 8 saniye.
+- **Kiler:** handaki ortak yemek. Ayşe, Can ve Zeynep 2,4 saatlik işte 0-3 porsiyon getirir.
 - **Ruh hali:** 50 + düşünceler. 30'un altına düşen işe gitmez, 40'a çıkınca toparlanır.
-- **Özellikler:** Sıcakkanlı (Ayşe), Yalnız kurt (Ali), Gece kuşu (Can).
+- **Görev:** sabah 09:00'da panoya asılır, 14:00'te mağara önünde toplanılır. Gönüllülerden en çok 4, en az 3 kişi gider. Liderlik sırayla geçer. Görevden iki gün sonra yenisi asılır.
+- **Görevler (kolaydan zora):** Sıçan istilası, Karanlık geçit, Örümcek yuvası, Tepegöz; sonra başa döner.
+- **Savaş:** sıra tabanlı, mağara ekranında izlenir. Savaş başlayınca hız 1x olur. Köy o sırada yaşamaya devam eder.
+- **Ölüm yok:** yere serilen ağır yaralı döner. Canı %40'ın altında olan işe gitmez, evinde yatar.
 
 | Tuş | İş |
 |---|---|
-| Karaktere ya da kartına tıkla (1-3) | İhtiyaçlar, özellik, "neden böyle hissediyor" |
+| Köylüye ya da kartına tıkla (1-6) | İhtiyaçlar, özellik, "neden böyle hissediyor" |
+| V | Savaş sırasında mağara / köy görünümü |
 | Boşluk | Duraklat |
 | Yukarı / aşağı | Hız: 1x-16x |
-| Y / K | Kilere yemek gönder / kilerdeki yemek bozulsun |
+| G / T | Tanrı modu: görev ilan et / sıradaki göreve güçlü canavar gönder |
+| Y / K | Tanrı modu: kilere yemek gönder / kilerdeki yemek bozulsun |
 | E | Yer adları |
 | ESC | Çık |
-
 Olaylar `kayitlar/koy-<tarih>.log` dosyasına yazılır.
-Dosyalar: `koy_harita.py` (harita, yol bulma), `koy_hayat.py` (kurallar), `koy.py` (pencere, çizim).
+Dosyalar: `koy_harita.py` (harita, yol bulma), `koy_hayat.py` (köy kuralları), `koy_gorev.py` (görev döngüsü), `koy_savas.py` (savaş), `koy_karar.py` (karar anları; K4'te model buraya bağlanacak), `koy.py`, `koy_savas_ekrani.py`, `koy_cizim_araclari.py` (çizim).
 Çizimler: `varliklar/` içindeki Kenney "Tiny Town" ve "Tiny Dungeon" paketleri (CC0, her paketin `License.txt` dosyasında).
 
 Aşağıdaki bölümler ilk sürüme (`main.py`) aittir.
